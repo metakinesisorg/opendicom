@@ -1,4 +1,5 @@
 import './styles.css';
+import { parsePathologyReport } from '../ai/pathologyParser';
 import { getSuggestedPrompts } from '../ai/semanticCompiler';
 import {
   BRAIN_SOFT_SPECTRUM_LABELS,
@@ -55,6 +56,14 @@ export interface AutoAnatomyState {
   activePresetId?: string | null;
 }
 
+export interface PathologyUiState {
+  running?: boolean;
+  summary?: string | null;
+  hasCentroid?: boolean;
+  hasExpertSeg?: boolean;
+  showingExpertSeg?: boolean;
+}
+
 export interface AppShellCallbacks {
   onParamsChange: (patch: Partial<RenderParams>) => void;
   onSelectPreset: (presetId: string) => void;
@@ -64,6 +73,9 @@ export interface AppShellCallbacks {
   onToggleSegment: (segId: number) => void;
   onSoloSegment: (segId: number) => void;
   onRunAutoAnatomy: (mode: AutoAnatomyMode) => void;
+  onRunPathologyIsolation: (reportText: string) => void;
+  onFocusPathologyTumor: () => void;
+  onRestoreExpertSeg: () => void;
   onSemanticQuery: (query: string) => void;
   onClearWand: () => void;
   onApplySmartPreset: (preset: SmartAnatomyPreset) => void;
@@ -230,6 +242,13 @@ export class AppShell {
   private readonly autoCtDeepBtnText: HTMLElement;
   private readonly autoAnatomyReadyEl: HTMLElement;
   private readonly autoSummaryEl: HTMLElement;
+  private readonly pathSourceEl: HTMLElement;
+  private readonly pathTextarea: HTMLTextAreaElement;
+  private readonly pathChipsEl: HTMLElement;
+  private readonly pathIsolateBtn: HTMLButtonElement;
+  private readonly pathFocusBtn: HTMLButtonElement;
+  private readonly pathExpertBtn: HTMLButtonElement;
+  private readonly pathSummaryEl: HTMLElement;
   private readonly layersMaskModeBtns: Map<SegMaskMode, HTMLButtonElement> = new Map();
   private readonly smartPresetsEl: HTMLElement;
   private readonly smartPresetBtns: Map<string, HTMLButtonElement> = new Map();
@@ -884,6 +903,58 @@ export class AppShell {
     this.autoCtRowEl.appendChild(this.autoCtDeepBtn);
     autoSection.appendChild(this.autoCtRowEl);
 
+    // Pathology-Guided 3D Tumor Isolation Card
+    const pathSection = el('section', 'inspector__section path-section');
+    const pathHeader = el('div', 'section-label-row');
+    pathHeader.appendChild(el('span', 'section-label', 'Pathology Tumor Isolation'));
+    this.pathSourceEl = el('span', 'path-source', 'Clinical Report');
+    pathHeader.appendChild(this.pathSourceEl);
+    pathSection.appendChild(pathHeader);
+
+    this.pathTextarea = el('textarea', 'path-textarea');
+    this.pathTextarea.rows = 3;
+    this.pathTextarea.spellcheck = false;
+    this.pathTextarea.placeholder =
+      'Paste pathology / radiology report (e.g., "Right parieto-occipital glioblastoma, necrotic core, 4.8 cm")...';
+    this.pathTextarea.setAttribute('aria-label', 'Clinical pathology or radiology report');
+    this.pathTextarea.addEventListener('input', () => {
+      this.renderPathologyChips(this.pathTextarea.value);
+    });
+    pathSection.appendChild(this.pathTextarea);
+
+    this.pathChipsEl = el('div', 'path-chips is-hidden');
+    pathSection.appendChild(this.pathChipsEl);
+
+    const pathActions = el('div', 'path-actions');
+    this.pathIsolateBtn = el('button', 'btn btn--accent path-btn-primary', 'Isolate Tumor');
+    this.pathIsolateBtn.type = 'button';
+    this.pathIsolateBtn.title = 'Use pathology report priors to isolate tumor in 3D & snap MPR crosshairs';
+    this.pathIsolateBtn.addEventListener('click', () => {
+      this.callbacks.onRunPathologyIsolation(this.pathTextarea.value);
+    });
+    pathActions.appendChild(this.pathIsolateBtn);
+
+    this.pathFocusBtn = el('button', 'btn path-btn-secondary is-hidden', 'Focus');
+    this.pathFocusBtn.type = 'button';
+    this.pathFocusBtn.title = 'Snap 3-plane MPR crosshairs & cutaway onto isolated tumor centroid';
+    this.pathFocusBtn.addEventListener('click', () => {
+      this.callbacks.onFocusPathologyTumor();
+    });
+    pathActions.appendChild(this.pathFocusBtn);
+
+    this.pathExpertBtn = el('button', 'btn path-btn-secondary is-hidden', 'Expert SEG');
+    this.pathExpertBtn.type = 'button';
+    this.pathExpertBtn.title = 'Switch back to expert DICOM-SEG contours for comparison';
+    this.pathExpertBtn.addEventListener('click', () => {
+      this.callbacks.onRestoreExpertSeg();
+    });
+    pathActions.appendChild(this.pathExpertBtn);
+
+    pathSection.appendChild(pathActions);
+
+    this.pathSummaryEl = el('div', 'path-summary is-hidden');
+    pathSection.appendChild(this.pathSummaryEl);
+
     this.autoAnatomyReadyEl = el('div', 'auto-anatomy-ready is-hidden');
     this.autoSummaryEl = el('div', 'auto-summary is-hidden');
     this.autoAnatomyReadyEl.appendChild(this.autoSummaryEl);
@@ -896,6 +967,7 @@ export class AppShell {
 
     autoSection.appendChild(this.autoAnatomyReadyEl);
     layersPanel.appendChild(autoSection);
+    layersPanel.appendChild(pathSection);
 
     // Tissue Isolation Chips
     const tissueSection = el('section', 'inspector__section');
@@ -2026,6 +2098,57 @@ export class AppShell {
     this.semanticFeedbackEl.textContent = text;
     this.semanticFeedbackEl.title = text;
     this.semanticFeedbackEl.classList.remove('is-hidden');
+  }
+
+  setPathologyReport(reportText: string, sourceCitation?: string): void {
+    this.pathTextarea.value = reportText;
+    this.pathSourceEl.textContent = sourceCitation || 'Custom Report';
+    this.pathSourceEl.title = sourceCitation || 'Paste any pathology or radiology report';
+    this.renderPathologyChips(reportText);
+  }
+
+  getPathologyReportText(): string {
+    return this.pathTextarea.value;
+  }
+
+  setPathologyState(state: PathologyUiState): void {
+    if (state.running !== undefined) {
+      this.pathIsolateBtn.disabled = state.running;
+      this.pathIsolateBtn.textContent = state.running ? 'Isolating...' : 'Isolate Tumor';
+    }
+    if (state.hasCentroid !== undefined) {
+      this.pathFocusBtn.classList.toggle('is-hidden', !state.hasCentroid);
+    }
+    if (state.hasExpertSeg !== undefined) {
+      this.pathExpertBtn.classList.toggle(
+        'is-hidden',
+        !state.hasExpertSeg || Boolean(state.showingExpertSeg),
+      );
+    }
+    if (state.summary !== undefined) {
+      if (state.summary) {
+        this.pathSummaryEl.textContent = state.summary;
+        this.pathSummaryEl.title = state.summary;
+        this.pathSummaryEl.classList.remove('is-hidden');
+      } else {
+        this.pathSummaryEl.textContent = '';
+        this.pathSummaryEl.classList.add('is-hidden');
+      }
+    }
+  }
+
+  private renderPathologyChips(reportText: string): void {
+    this.pathChipsEl.textContent = '';
+    const trimmed = reportText.trim();
+    if (!trimmed) {
+      this.pathChipsEl.classList.add('is-hidden');
+      return;
+    }
+    const parsed = parsePathologyReport(trimmed);
+    for (const chip of parsed.evidenceChips.slice(0, 6)) {
+      this.pathChipsEl.appendChild(el('span', 'path-chip', chip));
+    }
+    this.pathChipsEl.classList.toggle('is-hidden', parsed.evidenceChips.length === 0);
   }
 
   setSpectraStatus(status: Partial<SpectraStatus>): void {

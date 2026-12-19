@@ -43,10 +43,10 @@
     {
       "id": "fdg-petct-tumor",
       "path": "samples/fdg_petct_tumor.zip",
-      "bytes": 74537112,
-      "sha256": "ec06c20331aa8feaaae233e1b5a93a3ed0625d1ebac96f7d6e4fc77713d4946e",
+      "bytes": 93359086,
+      "sha256": "283ec9057f87ca854a5ea09363f5dd32d82153bda578a9d656c0bcf13586aa2c",
       "license": "CC-BY-4.0",
-      "source": "TCIA FDG-PET-CT-Lesions / autoPET (PETCT_2ad62beb52): 240 CT + 200 calibrated 18F-FDG PET slices",
+      "source": "TCIA FDG-PET-CT-Lesions / autoPET (PETCT_b899150306): 290 CT + 242 calibrated 18F-FDG PET + expert tumor DICOM-SEG",
       "trackedInGit": false
     },
     {

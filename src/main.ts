@@ -5,6 +5,7 @@ import '@fontsource/inter/600.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 
+import { getShowcasePathologyReport } from './ai/pathologyParser';
 import { compileSemanticQuery, type SegSourceKind } from './ai/semanticCompiler';
 import {
   BRAIN_SMART_PRESETS,
@@ -165,6 +166,9 @@ async function bootstrap(): Promise<void> {
   let activeSegSource: SegSourceKind = 'none';
   let activeShowcaseId: string | null = 'phantom';
   let lastSemanticQuery = '';
+  let pathologyRunning = false;
+  let lastPathologyCentroidUvw: Vec3 | null = null;
+  const expertSegByStudyUid = new Map<string, VolumeData>();
   const aiSegMetaById = new Map<
     string,
     {
@@ -269,6 +273,25 @@ async function bootstrap(): Promise<void> {
     const mrSpan = Math.max(1, mrMax - mrMin);
 
     const existingAiMeta = segVol ? aiSegMetaById.get(segVol.id) ?? null : null;
+    if (segVol && !existingAiMeta && !segVol.id.startsWith('pathology-tumor:')) {
+      expertSegByStudyUid.set(study.studyInstanceUID, segVol);
+    }
+    const storedExpertSeg = expertSegByStudyUid.get(study.studyInstanceUID) ?? null;
+    lastPathologyCentroidUvw = null;
+
+    const showcasePath = getShowcasePathologyReport(activeShowcaseId);
+    if (showcasePath) {
+      shell.setPathologyReport(showcasePath.reportText, showcasePath.sourceCitation);
+    } else if (!shell.getPathologyReportText().trim()) {
+      shell.setPathologyReport('', 'Paste Report');
+    }
+    shell.setPathologyState({
+      running: false,
+      summary: null,
+      hasCentroid: false,
+      hasExpertSeg: storedExpertSeg !== null,
+      showingExpertSeg: storedExpertSeg !== null && segVol?.id === storedExpertSeg.id,
+    });
     activeSmartPresetId = existingAiMeta ? existingAiMeta.activePresetId : null;
     activeSegSource = existingAiMeta
       ? existingAiMeta.segSource
@@ -725,10 +748,184 @@ async function bootstrap(): Promise<void> {
     };
   };
 
+  const handleRunPathologyIsolation = async (rawReport?: string): Promise<void> => {
+    if (pathologyRunning || !activeCt || !atlas) return;
+    const reportText = (rawReport ?? shell.getPathologyReportText()).trim();
+    if (!reportText) {
+      shell.setError('Enter or paste a pathology / radiology report first to isolate the tumor.');
+      return;
+    }
+
+    pathologyRunning = true;
+    shell.setError(null);
+    shell.setPathologyState({ running: true });
+    shell.setLoading('Running pathology-guided 3D tumor isolation...', 20);
+
+    try {
+      const { isolateTumorFromPathology } = await import('./ai/pathologyTumorSeg');
+      const ownerStudy = studies.find((s) => s.volumes.some((v) => v.id === activeCt?.id));
+      const expertSeg = ownerStudy
+        ? expertSegByStudyUid.get(ownerStudy.studyInstanceUID) ?? null
+        : null;
+
+      const result = await isolateTumorFromPathology({
+        primaryVolume: activeCt,
+        petVolume: activePet,
+        existingAnatomySeg: activeSegSource === 'meshnet18' ? activeSeg : null,
+        expertSeg,
+        reportText,
+        onProgress: (msg, pct) => shell.setLoading(msg, pct),
+      });
+
+      const segOrganOpacity: Record<number, number> = {};
+      const segVisibility: Record<number, boolean> = {};
+      for (const s of result.segVolume.segmentLabels ?? []) {
+        segOrganOpacity[s.id] = s.opacity;
+        segVisibility[s.id] = s.visible;
+      }
+
+      if (ownerStudy) {
+        ownerStudy.volumes = [
+          ...ownerStudy.volumes.filter((v) => !v.id.startsWith('pathology-tumor:')),
+          result.segVolume,
+        ];
+      }
+      activeSeg = result.segVolume;
+      activeSegSource = 'preloaded';
+      lastPathologyCentroidUvw = [...result.stats.centroidUvw] as Vec3;
+
+      atlas.setSegVolume(result.segVolume);
+      atlas.setSoftPosteriors(result.softPosteriors, result.softDims);
+      ptRenderer?.refreshAtlasBindings();
+      mprRenderer?.rebuildBindGroup();
+
+      if (activeCt.modality === 'MR') {
+        applyPresetToParams('mr-brain-cortex');
+      } else if (activeCt.modality === 'CT') {
+        applyPresetToParams('ct-soft-tissue-mauve');
+      }
+
+      params = {
+        ...params,
+        segEnabled: true,
+        segOpacity: 0.92,
+        segMaskMode: 'glass',
+        segVisibility,
+        segOrganOpacity,
+        softPosteriorsEnabled: false,
+        cutawayMode: 'none',
+        petEnabled: activePet !== null,
+        mprCrosshairUvw: [...result.stats.centroidUvw] as Vec3,
+      };
+
+      ptRenderer?.updateParams(params);
+      mprRenderer?.setParams(params);
+      shell.updateStudies(studies, activeCt, activePet, activeSeg);
+      shell.updateParams(params);
+      shell.setPathologyState({
+        running: false,
+        summary: result.summary,
+        hasCentroid: result.stats.lesionCount > 0,
+        hasExpertSeg: expertSeg !== null,
+        showingExpertSeg: false,
+      });
+      shell.showToast(result.summary, 3200);
+      mprDirty = true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      shell.setError(`Pathology tumor isolation failed: ${msg}`);
+      shell.setPathologyState({ running: false });
+    } finally {
+      pathologyRunning = false;
+      shell.setLoading(null);
+    }
+  };
+
+  const handleFocusPathologyTumor = (): void => {
+    if (!lastPathologyCentroidUvw) return;
+    const nextCut: CutawayMode = params.cutawayMode === 'quad' ? 'none' : 'quad';
+    params = {
+      ...params,
+      cutawayMode: nextCut,
+      cutPlaneShading: true,
+      mprCrosshairUvw: [...lastPathologyCentroidUvw] as Vec3,
+    };
+    ptRenderer?.updateParams(params);
+    mprRenderer?.setParams(params);
+    shell.updateParams(params);
+    shell.showToast(
+      nextCut === 'quad'
+        ? 'Focused tumor with surgical Quad cutaway'
+        : 'Focused tumor in 3D Glass Spotlight',
+    );
+    mprDirty = true;
+  };
+
+  const handleRestoreExpertSeg = (): void => {
+    if (!activeCt || !atlas) return;
+    const ownerStudy = studies.find((s) => s.volumes.some((v) => v.id === activeCt?.id));
+    const expertSeg = ownerStudy
+      ? expertSegByStudyUid.get(ownerStudy.studyInstanceUID) ?? null
+      : null;
+    if (!expertSeg) return;
+
+    activeSeg = expertSeg;
+    activeSegSource = 'preloaded';
+    atlas.setSegVolume(expertSeg);
+    ptRenderer?.refreshAtlasBindings();
+    mprRenderer?.rebuildBindGroup();
+
+    const segOrganOpacity: Record<number, number> = {};
+    const segVisibility: Record<number, boolean> = {};
+    for (const s of expertSeg.segmentLabels ?? []) {
+      const isTumor = /(gtv|ctv|ptv|tumor|tumour|neoplasm|lesion|metasta|cancer)/i.test(s.name);
+      segOrganOpacity[s.id] = isTumor ? 1.0 : 0.24;
+      segVisibility[s.id] = true;
+    }
+
+    params = {
+      ...params,
+      segEnabled: true,
+      segOpacity: 0.85,
+      segMaskMode: 'glass',
+      segVisibility,
+      segOrganOpacity,
+    };
+    ptRenderer?.updateParams(params);
+    mprRenderer?.setParams(params);
+    shell.updateStudies(studies, activeCt, activePet, activeSeg);
+    shell.updateParams(params);
+    shell.setPathologyState({
+      hasExpertSeg: true,
+      showingExpertSeg: true,
+    });
+    shell.showToast('Switched to expert clinical DICOM-SEG');
+    mprDirty = true;
+  };
+
   const handleSemanticQuery = async (query: string): Promise<void> => {
     if (!activeCt) return;
     shell.setError(null);
     lastSemanticQuery = query.trim();
+
+    const wantsTumorIsolation =
+      /(tumor|tumour|neoplasm|glioblastoma|gbm|schwannoma|cancer|lesion|nodule|mass|pathology|report)/i.test(
+        lastSemanticQuery,
+      );
+    const hasExistingTumorSeg = Boolean(
+      activeSeg?.segmentLabels?.some((s) =>
+        /(gtv|tumor|tumour|neoplasm|lesion|schwannoma)/i.test(s.name),
+      ),
+    );
+    if (
+      wantsTumorIsolation &&
+      (!hasExistingTumorSeg || /(pathology|report|isolate.*from)/i.test(lastSemanticQuery))
+    ) {
+      const reportText = shell.getPathologyReportText().trim() || lastSemanticQuery;
+      await handleRunPathologyIsolation(reportText);
+      shell.setSemanticFeedback(`Pathology-guided 3D tumor isolation executed`);
+      return;
+    }
 
     let recipe = compileSemanticQuery(query, {
       modality: activeCt.modality,
@@ -875,6 +1072,15 @@ async function bootstrap(): Promise<void> {
     },
     onRunAutoAnatomy: (mode) => {
       void handleRunAutoAnatomy(mode);
+    },
+    onRunPathologyIsolation: (reportText) => {
+      void handleRunPathologyIsolation(reportText);
+    },
+    onFocusPathologyTumor: () => {
+      handleFocusPathologyTumor();
+    },
+    onRestoreExpertSeg: () => {
+      handleRestoreExpertSeg();
     },
     onSemanticQuery: (query) => {
       void handleSemanticQuery(query);
@@ -1228,6 +1434,9 @@ async function bootstrap(): Promise<void> {
       shell.updateParams(params);
     },
     runAutoAnatomy: (mode?: AutoAnatomyMode) => handleRunAutoAnatomy(mode),
+    runPathologyIsolation: (reportText?: string) => handleRunPathologyIsolation(reportText),
+    focusPathologyTumor: () => handleFocusPathologyTumor(),
+    restoreExpertSeg: () => handleRestoreExpertSeg(),
     runSemanticQuery: (q: string) => handleSemanticQuery(q),
     sampleWandAtUvw: (uvw: Vec3, isNeg = false) => handleWandSample(uvw, isNeg),
     setGeometryBoost: (patch: Partial<GeometryBoostParams>) => {

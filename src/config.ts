@@ -58,9 +58,9 @@ export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
   {
     id: 'fdg-petct-tumor',
     fileName: 'fdg_petct_tumor.zip',
-    title: 'Clinical 18F-FDG PET-CT Tumor Scan (autoPET)',
-    subtitle: 'PETCT_2ad62beb52: 240 CT + 200 calibrated SUVbw PET slices (CC BY 4.0)',
-    badge: 'PET-CT TUMOR',
+    title: 'Clinical 18F-FDG PET-CT Lung Cancer + SEG (autoPET)',
+    subtitle: 'PETCT_b899150306: 290 CT + 242 SUVbw PET + expert tumor SEG (CC BY 4.0)',
+    badge: 'PET-CT+SEG',
     preset: 'ct-soft-tissue-mauve',
     cutaway: 'none',
   },
