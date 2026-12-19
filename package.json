@@ -1,0 +1,54 @@
+{
+  "name": "kinesis-dicom",
+  "version": "0.2.0",
+  "private": false,
+  "license": "MIT",
+  "type": "module",
+  "description": "Zero-cloud WebGPU clinical DICOM 3D volumetric path tracer, bricked out-of-core engine, and client-side AI oncology workstation",
+  "keywords": [
+    "dicom",
+    "webgpu",
+    "medical-imaging",
+    "oncology",
+    "path-tracing",
+    "volumetric-rendering",
+    "pet-ct",
+    "dicom-seg",
+    "totalsegmentator",
+    "meshnet"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/metakinesis/kinesis-dicom.git"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "fetch-assets": "node scripts/fetch-assets.mjs"
+  },
+  "dependencies": {
+    "@cornerstonejs/codec-charls": "^1.2.4",
+    "@cornerstonejs/codec-libjpeg-turbo-8bit": "^1.2.4",
+    "@cornerstonejs/codec-openjpeg": "^1.2.3",
+    "@cornerstonejs/codec-openjph": "^2.4.7",
+    "@cornerstonejs/jpeg-lossless-decoder-js": "^2.0.5",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/inter": "^5.3.2",
+    "dicom-parser": "^1.8.21",
+    "fflate": "^0.8.2",
+    "onnxruntime-web": "^1.31.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@webgpu/types": "^0.1.64",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8"
+  }
+}

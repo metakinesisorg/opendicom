@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "defaultMirrorBaseUrl": "https://metakinesis.org/dicom",
+  "models": [
+    {
+      "id": "meshnet18",
+      "path": "models/meshnet18.safetensors",
+      "bytes": 339656,
+      "sha256": "f7037d2aa0036275430dc827cfd89419595051b95fa7005100ff21bbe94f10c5",
+      "license": "MIT",
+      "source": "Brainchop / MeshNet-18 (18-class 3D T1 brain parcellation)",
+      "trackedInGit": true
+    },
+    {
+      "id": "totalseg-3mm",
+      "path": "models/totalseg_3mm_webgpu.onnx",
+      "bytes": 66259430,
+      "sha256": "57a9bf3ff76e7d5a8d8be546f8d493133a6cebb29a40001c0073c958d35d1435",
+      "license": "Apache-2.0",
+      "source": "TotalSegmentator v2 (3mm fast 117-organ CT segmentation, Wasserthal et al.)",
+      "trackedInGit": false
+    }
+  ],
+  "samples": [
+    {
+      "id": "nsclc-lung-tumor",
+      "path": "samples/nsclc_lung_tumor_seg.zip",
+      "bytes": 30706667,
+      "sha256": "5ae15c938174554739ea6586377f538667726e1bea8d323f38ea2b4497bc20d3",
+      "license": "CC-BY-3.0",
+      "source": "TCIA NSCLC-Radiomics (LUNG1-048): 135 CT slices + expert DICOM-SEG (GTV-1 primary neoplasm, lungs, spinal cord)",
+      "trackedInGit": false
+    },
+    {
+      "id": "upenn-gbm",
+      "path": "samples/upenn_gbm_t1gd.zip",
+      "bytes": 9015170,
+      "sha256": "b1739f8a59afe54d8082127c973ae5299b7c7814ff0914081ec0ad16938606b6",
+      "license": "CC-BY-4.0",
+      "source": "TCIA UPENN-GBM (UPENN-GBM-00009): 192 slices post-gadolinium T1 glioblastoma MRI",
+      "trackedInGit": false
+    },
+    {
+      "id": "fdg-petct-tumor",
+      "path": "samples/fdg_petct_tumor.zip",
+      "bytes": 74537112,
+      "sha256": "ec06c20331aa8feaaae233e1b5a93a3ed0625d1ebac96f7d6e4fc77713d4946e",
+      "license": "CC-BY-4.0",
+      "source": "TCIA FDG-PET-CT-Lesions / autoPET (PETCT_2ad62beb52): 240 CT + 200 calibrated 18F-FDG PET slices",
+      "trackedInGit": false
+    },
+    {
+      "id": "ct-whole-head-1mm",
+      "path": "samples/ct_whole_head_1mm.zip",
+      "bytes": 48291241,
+      "sha256": "791946ec48ce0effda97fd044806e13eefbe9d00d00018182bdbc9edee93b80c",
+      "license": "CC-BY-4.0",
+      "source": "NCI IDC CPTAC-CM (C3L-05554): 219-slice 1.0mm contrast cranial CT",
+      "trackedInGit": false
+    },
+    {
+      "id": "mri-head-t1-mprage",
+      "path": "samples/mri_head_t1_mprage.zip",
+      "bytes": 7604117,
+      "sha256": "f62b45546b39a29c6c691bacffa8b3859fb98c7aec1123a5053e4ac07f49cf30",
+      "license": "CC-BY-4.0",
+      "source": "NCI IDC Vestibular-Schwannoma-MC-RC (VS-MC-RC-044): 176-slice 1.0mm iso post-Gd T1 MPRAGE",
+      "trackedInGit": false
+    },
+    {
+      "id": "mri-head-t1-sag",
+      "path": "samples/mri_head_t1_sag_iso.zip",
+      "bytes": 10424024,
+      "sha256": "5466504d55853aef37e4423fce887675233695e5033cb3861dfe615a17685e79",
+      "license": "CC-BY-4.0",
+      "source": "NCI IDC Vestibular-Schwannoma-MC-RC (VS-MC-RC-043): 176-slice 0.98mm sagittal T1 MRI",
+      "trackedInGit": false
+    },
+    {
+      "id": "mra-head-neck",
+      "path": "samples/mra_head_neck.zip",
+      "bytes": 16198940,
+      "sha256": "d1d692f449e94294f1204040c43aa313b84fb4d6be9eb4c8558f78435126f875",
+      "license": "Public Research (PCIR)",
+      "source": "PCIR MR Angiography head & neck vasculature",
+      "trackedInGit": false
+    },
+    {
+      "id": "cta-head-neck",
+      "path": "samples/cta_head_neck.zip",
+      "bytes": 84583152,
+      "sha256": "7ae09068c9b807b2276feb3427cebf82865ae39efc954f0222a4eec1acd6554d",
+      "license": "Public Research",
+      "source": "295-slice clinical CTA head & neck contrast angiography",
+      "trackedInGit": false
+    }
+  ]
+}

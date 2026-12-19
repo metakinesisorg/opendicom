@@ -1,0 +1,17 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Large binary models & clinical sample archives (fetched via `pnpm run fetch-assets`)
+public/samples/*.zip
+public/models/totalseg_3mm_webgpu.onnx
+
+# Local environment & editor files
+.env
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+*.log

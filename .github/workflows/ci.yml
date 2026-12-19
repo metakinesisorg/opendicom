@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: pnpm run typecheck
+
+      - name: Run Vitest suite
+        run: pnpm test
+
+      - name: Production build
+        run: pnpm run build
+
+      - name: Verify no large binary archives tracked in git
+        run: |
+          large_files=$(git ls-files | xargs -r stat -c '%s %n' | awk '$1 > 5242880 {print}')
+          if [ -n "$large_files" ]; then
+            echo "Error: Tracked files larger than 5 MB detected:"
+            echo "$large_files"
+            exit 1
+          fi
