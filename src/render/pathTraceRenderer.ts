@@ -1,5 +1,5 @@
 /**
- * Kinesis DICOM — Interactive WebGPU Volumetric Path Trace + SVGF Renderer
+ * Kinesis DICOM - Interactive WebGPU Volumetric Path Trace + SVGF Renderer
  *
  * Orchestrates:
  *  - Progressive Monte Carlo Volumetric Path Tracer / DVR / MIP compute pass

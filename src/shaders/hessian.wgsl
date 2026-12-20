@@ -1,4 +1,4 @@
-// Kinesis DICOM — Layer 3: Pure-WGSL 3D Hessian Differential-Geometry Compute Shader
+// Kinesis DICOM - Pure-WGSL 3D Hessian Differential-Geometry Compute Shader
 // Computes per-voxel 8-channel geometric & textural spectrum (<15 ms on Metal-3):
 //   featOutA: (normVal, clamp(gradMag * 6.0, 0, 1), meanVal, clamp(stdVal * 5.0, 0, 1))
 //   featOutB: (vesselness, sheetness, blobness, radialDepth)

@@ -1,54 +1,52 @@
 # Kinesis DICOM
 
-**Zero-cloud, WebGPU-native 3D volumetric DICOM path tracer, multi-planar oncology workstation, and client-side medical AI platform.**
+Browser-based WebGPU 3D volumetric DICOM viewer, linked 3-axis MPR workstation, and local segmentation suite. Runs entirely on the client with no server-side image upload.
 
-Live demo: **[metakinesis.org/dicom](https://metakinesis.org/dicom)**
+Live demo: [metakinesis.org/dicom](https://metakinesis.org/dicom)
 
 > **Research Use Only:** Kinesis DICOM is open-source research and educational software. It is not FDA-cleared or CE-marked as a medical device and must not be used for primary clinical diagnosis.
 
----
+## Features
 
-## Highlights
+### WebGPU Volumetric Rendering
+- Sparse `32^3` (padded to `34^3` with ghost borders) bricked `r16float` 3D texture atlas with `8^3` mask-aware sub-macrocells.
+- Exact 3-pass GPU Chebyshev ($L_\infty$) empty-space skipping, residual ratio tracking volumetric shadows, and `64^3` 3D shadow + ambient occlusion cache.
+- Compile-time WGSL `override` pipeline specialization across Path Tracing, pre-integrated DVR, MIP, PET fusion, SEG overlays, cutaways, and tissue spectra.
+- Tricubic B-spline gradients, GGX microfacet BRDF + dual-lobe biological phase function, spatiotemporal blue noise, and albedo-demodulated SVGF denoising (`shader-f16` on supported GPUs, automatic `f32` fallback).
+- GPU-smoothed 3D occupancy surfaces (`segSmooth.wgsl`) for organic, non-blocky 3D tumor/organ rendering and anti-aliased 2D MPR contours.
+- Interactive `Full`, `Half`, `Quad`, and `Slab` cutaways with clinical Window/Level cross-section shading.
 
-- **Cinematic WebGPU Volumetric Path Tracer**
-  - Bricked out-of-core 3D volume atlas with mask-aware `8^3` sub-macrocell skipping and Residual Ratio Tracking volumetric shadows.
-  - Tricubic B-spline smooth gradients, Heitz GGX VNDF specular shading, dual-lobe biological phase function, chromatic subsurface scattering, 64^3 3D shadow + ambient occlusion cache, exact 1D prefix-sum pre-integrated DVR, spatiotemporal blue noise, and albedo-demodulated SVGF denoising.
-  - Real-time surgical cutaways (`Full`, `Half`, `Quad`, `Slab`) with diagnostic MPR shading on cut planes.
-- **Full Clinical DICOM Ingestion (100% Local)**
-  - Drag-and-drop folders, local `.dcm` / `.zip` archives, or stream public studies via DICOMweb (`WADO-RS`).
-  - Hardware-independent WASM decoding for uncompressed, HTJ2K, JPEG 2000, JPEG-LS, JPEG Lossless, and JPEG Baseline.
-  - Native multi-frame binary/fractional **`DICOM-SEG`** parser with CIELab display color decoding and lesion overlap priority (tumors are never overwritten by enclosing organ masks).
-  - QIBA-compliant **18F-FDG PET SUVbw / SUVlbm** calibration with live patient weight & injected dose adjustment.
-  - Automatic edge-preserving cubic thick-slice Z-refinement (2x through-plane upsampling for 3-5 mm hospital scans with zero Gibbs overshoot).
-- **5-Layer Learned Tissue Spectra & In-Browser AI**
-  - **MeshNet-18 (`shader-f16` WebGPU):** 18-class 3D T1 brain parcellation in ~1.4-2.5s locally.
-  - **TotalSegmentator 3mm (WebGPU ONNX):** 117-organ CT segmentation cached in browser Cache API.
-  - **Fast CT Smart Mask:** Instant 7-compartment CT anatomy + CT couch table stripping.
-  - **3D Hessian Multiscale Vesselness / Sheetness / Blobness** (`Frangi` eigenvalue filter) and **8-D Zero-Shot Tissue Wand** (positive include + Alt/Shift negative exclude).
-  - **Zero-Cloud Semantic Optical Compiler:** Natural-language visual isolation (`"isolate tumor"`, `"glass skull + vessels"`, `"peel to brain cortex"`).
-  - **Clinical Quantitative Volumetrics:** Instant per-segment Volume (mL), Max Axis (mm), Equivalent Diameter (mm), Mean HU, PET `SUVmax`, `SUVmean`, and `TLG`.
-- **Mobile & Thermal-Aware Performance Engine**
-  - Automatically scales atlas resolution (`256^3`), shadow cache (`40^3`), `176^3` mobile MeshNet-18, dynamic resolution scaling (DRS), idle `48 spp` thermal stop, and `document.hidden` 0% GPU sleep for phones and tablets.
-- **Privacy & Safe Sharing**
-  - Zero external network requests at boot (self-hosted fonts via `@fontsource`).
-  - **Hide PHI** one-click screen anonymization, **PNG Snapshot** capture, and **PHI-Free Share Links** (`#case=...&preset=...&cut=...&cam=...`) plus `?zip=<https-url>` / `?dicomweb=<url>&study=<uid>` support.
+### Local DICOM Ingestion & Clinical Measurements
+- Load local `.dcm` folders, `.zip` archives, or stream public studies via DICOMweb (`WADO-RS`).
+- WASM codecs for uncompressed, HTJ2K, JPEG 2000, JPEG-LS, JPEG Lossless, and JPEG Baseline.
+- Native multi-frame binary and fractional `DICOM-SEG` parser with CIELab display colors and lesion overlap priority.
+- QIBA-aligned 18F-FDG PET `SUVbw` / `SUVlbm` calibration with adjustable patient weight and injected dose.
+- Edge-preserving cubic Z-interpolation for thick-slice (`3-5 mm`) CT scans.
+- 1-click seeded 3D lesion isolation (`<60 ms` edge-preserving CT/MRI region-grow or 41% local SUVmax PERCIST) with true axial convex-hull **RECIST 1.1** longest and perpendicular short-axis calipers, calibrated physical `mm` scale bars, and per-segment volumetrics (`mL`, `mm`, `HU`, `SUVmax`, `TLG`).
 
----
+### Client-Side Segmentation
+- **MeshNet-18 (`shader-f16` WebGPU):** 18-structure 3D T1 brain parcellation in ~1.4-2.5 s locally (`332 KB` weights tracked in Git).
+- **TotalSegmentator v2 3mm (WebGPU ONNX):** 117-organ CT segmentation cached locally in the Cache API.
+- **Fast CT Mask:** Heuristic 7-compartment CT anatomy mask with table stripping.
+- **Lazy 3D Hessian & Tissue Wand:** Multiscale Frangi vesselness, sheetness, blobness, and 8-D prototype matching allocated only on first use.
+
+### Lightweight Footprint & Privacy
+- ~`115 KB` gzip initial load (HTML + CSS + full WebGPU path tracer + MPR + RECIST; self-hosted Latin fonts, build-time minified WGSL, lazy-loaded codecs and AI modules).
+- Adaptive mobile profile (`256^3` atlas cap, `40^3` shadow cache, dynamic resolution scaling, `document.hidden` pause).
+- **Hide patient ID**, **Export 3D PNG**, and **PHI-free share links** (`#case=...&preset=...&cut=...&cam=...`) plus `?zip=<https-url>` and `?dicomweb=<url>&study=<uid>`.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   A[Local DICOM / ZIP / DICOMweb] --> B[Parser + WASM Codecs + DICOM-SEG + PET SUV]
-  B --> C[Bricked 3D Atlas + Macrocells + Hessian]
-  C --> D[WebGPU Path Tracer + 3D Shadow Cache + SVGF]
-  C --> E[3-Plane Linked MPR Renderer]
-  B --> F[Client-Side AI: MeshNet-18 / TotalSeg 3mm / CT Mask]
+  B --> C[Bricked 3D Atlas + Macrocells + Chebyshev Skip]
+  C --> D[Specialized WebGPU Path Tracer + Shadow Cache + f16 SVGF]
+  C --> E[3-Plane Linked MPR + RECIST 1.1 Calipers]
+  B --> F[Local AI: MeshNet-18 / TotalSeg 3mm / Seeded Lesion]
   F --> C
-  F --> G[Quantitative Volumetrics mL / mm / HU / SUV]
+  F --> G[Volumetrics: mL / RECIST mm / HU / SUV]
 ```
-
----
 
 ## Quickstart
 
@@ -59,55 +57,51 @@ git clone https://github.com/metakinesis/kinesis-dicom.git
 cd kinesis-dicom
 pnpm install
 
-# Fetch large AI weights (TotalSegmentator 3mm ONNX) & CC-BY clinical tumor DICOMs
+# Download optional large AI weights (TotalSegmentator 3mm ONNX) & CC-BY sample DICOMs
 pnpm run fetch-assets
 
 # Start local dev server (http://127.0.0.1:5173)
 pnpm run dev
 ```
 
-Even without running `fetch-assets`, the app boots immediately into an instant synthetic Thoracic Oncology PET-CT + SEG phantom, supports dropping any local DICOM folder/ZIP, runs MeshNet-18 brain MRI segmentation (`332 KB`, included in Git), and connects to live public NCI IDC DICOMweb studies.
+Without `fetch-assets`, the viewer boots into a local synthetic Thoracic PET-CT + SEG phantom, supports drag-and-drop local DICOM folders/ZIPs, runs MeshNet-18 brain MRI segmentation out of the box, and connects to public NCI IDC DICOMweb studies.
 
-### Included Clinical Tumor Showcase Cases (via `pnpm run fetch-assets`)
+### Sample Clinical Cases (`pnpm run fetch-assets`)
 
-| Case ID | Dataset & License | Modalities | Highlights |
+| Case ID | Dataset & License | Modalities | Contents |
 | --- | --- | --- | --- |
-| `nsclc-lung-tumor` | TCIA NSCLC-Radiomics `LUNG1-048` (CC BY 3.0) | CT + `DICOM-SEG` | 135 CT slices + expert `GTV-1` primary lung neoplasm, left/right lungs, spinal cord |
-| `upenn-gbm` | TCIA UPENN-GBM `UPENN-GBM-00009` (CC BY 4.0) | T1-Gd MRI | 192 isotropic 1 mm stealth-post glioblastoma brain tumor slices |
-| `fdg-petct-tumor` | TCIA autoPET `PETCT_2ad62beb52` (CC BY 4.0) | CT + 18F-FDG PET | 240 CT + 200 calibrated SUVbw PET slices with hypermetabolic tumor uptake |
-| `mri-head-t1-mprage` | NCI IDC `VS-MC-RC-044` (CC BY 4.0) | T1-Gd MRI | 176 isotropic 1 mm Vestibular Schwannoma brain tumor slices |
-| `ct-whole-head-1mm` | NCI IDC `CPTAC-CM C3L-05554` (CC BY 4.0) | 1.0 mm CE CT | 219-slice high-resolution contrast cranial CT |
+| `nsclc-lung-tumor` | TCIA NSCLC-Radiomics `LUNG1-048` (CC BY 3.0) | CT + `DICOM-SEG` | 135 CT slices + expert `GTV-1` primary lung neoplasm, lungs, spinal cord |
+| `upenn-gbm` | TCIA UPENN-GBM `UPENN-GBM-00009` (CC BY 4.0) | T1-Gd MRI | 192 isotropic 1 mm post-gadolinium glioblastoma MRI slices |
+| `fdg-petct-tumor` | TCIA autoPET `PETCT_b899150306` (CC BY 4.0) | CT + 18F-FDG PET + `DICOM-SEG` | 290 CT + 242 calibrated SUVbw PET slices + manual FDG tumor mask |
+| `mri-head-t1-mprage` | NCI IDC `VS-MC-RC-044` (CC BY 4.0) | T1-Gd MRI | 176 isotropic 1 mm vestibular schwannoma slices |
+| `ct-whole-head-1mm` | NCI IDC `CPTAC-CM C3L-05554` (CC BY 4.0) | 1.0 mm CE CT | 219-slice contrast cranial CT |
 
----
-
-## Self-Hosting & Configuration
+## Configuration & Self-Hosting
 
 Optional build-time environment variables:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `VITE_BRAND_NAME` | `Kinesis` | Display name for branding |
-| `VITE_ASSET_BASE_URL` | *(relative)* | Custom CDN / S3 base URL serving `models/` and `samples/` |
-| `VITE_DEFAULT_DICOMWEB_URL` | `https://d14fa38qiwhyfd.cloudfront.net/dicomweb` | Default DICOMweb WADO-RS server |
+| `VITE_BRAND_NAME` | `Kinesis` | Display name |
+| `VITE_ASSET_BASE_URL` | *(relative)* | Custom base URL serving `models/` and `samples/` |
+| `VITE_DEFAULT_DICOMWEB_URL` | `https://d14fa38qiwhyfd.cloudfront.net/dicomweb` | Default DICOMweb WADO-RS endpoint |
 
-For full multi-threaded ONNX Runtime WebGPU performance, serve with cross-origin isolation headers:
+For multi-threaded ONNX Runtime WebGPU execution, serve with cross-origin isolation headers:
 
 ```http
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: credentialless
 ```
 
-## Browser Compatibility
+## Browser Support
 
 | Browser | Status |
 | --- | --- |
-| Chrome / Edge 113+ (macOS, Windows, Linux, Android) | Full WebGPU path tracing + AI |
+| Chrome / Edge 113+ (macOS, Windows, Linux, Android) | Full WebGPU path tracing + local AI |
 | Safari 18+ (macOS Sequoia, iOS 18+) | Full WebGPU support |
-| Non-WebGPU browsers | Displays interactive WebGPU compatibility guidance card |
+| Non-WebGPU browsers | Displays WebGPU compatibility guidance |
 
----
-
-## Testing & Verification
+## Development & Tests
 
 ```bash
 pnpm run typecheck
@@ -117,4 +111,4 @@ pnpm run build
 
 ## License & Attributions
 
-Code is licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for AI model licenses (Apache-2.0 TotalSegmentator, MIT MeshNet) and CC-BY clinical dataset citations.
+Licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for AI model licenses (Apache-2.0 TotalSegmentator, MIT MeshNet) and CC-BY clinical dataset citations.

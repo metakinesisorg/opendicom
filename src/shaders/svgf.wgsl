@@ -1,4 +1,4 @@
-// Kinesis DICOM — Albedo-Demodulated Volumetric SVGF À-Trous Wavelet Denoiser & ACES Filmic Tonemapper
+// Kinesis DICOM - Albedo-Demodulated Volumetric SVGF À-Trous Wavelet Denoiser & ACES Filmic Tonemapper
 // Entry points:
 //  - atrousMain (@compute @workgroup_size(8, 8)): 3-pass edge-stopping à-trous filter (step = 1, 2, 4)
 //    Pass 0 (step=1): demodulates raw HDR radiance by primary albedo so anatomical textures never blur

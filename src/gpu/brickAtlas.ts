@@ -804,12 +804,12 @@ export class BrickAtlasGPU {
     this.segSmoothTexture = this.createSegSmoothTextures(this.segVolume, ctx.maxTextureDimension3D);
     this.computeSegBoundsById(this.segVolume);
 
-    // Layer 1: Continuous Hardware-Trilinear Soft Tissue Posteriors (1x1x1 neutral [1,1,1,1] fallback until set)
+    // Continuous Hardware-Trilinear Soft Tissue Posteriors (1x1x1 neutral [1,1,1,1] fallback until set)
     this.softPosteriorsTexture = this.createSoftPosteriorsFallbackTexture();
     this.hasSoftPosteriors = false;
     this.softPostVramBytes = 4;
 
-    // Layer 2 & 3: Lazy 8-channel 3D Hessian Feature Volume (starts as 1x1x1 fallback, saving ~14 MB VRAM/RAM
+    // Lazy 8-channel 3D Hessian Feature Volume (starts as 1x1x1 fallback, saving ~14 MB VRAM/RAM
     // & ~40 ms load time until Tissue Wand or Hessian Geometry sliders are actually activated).
     const hessianCap = Math.min(HESSIAN_MAX_AXIS, profile.hessianMaxAxis, ctx.maxTextureDimension3D);
     const fx = Math.max(1, Math.min(hessianCap, nx));
@@ -1868,7 +1868,7 @@ export class BrickAtlasGPU {
   }
 
   /**
-   * Layer 1: Upload continuous 4-channel hardware-trilinear soft tissue posteriors (rgba8unorm 3D).
+   * Upload continuous 4-channel hardware-trilinear soft tissue posteriors (rgba8unorm 3D).
    * Call renderer.refreshAtlasBindings() immediately afterward to rebind Group 0.
    */
   public setSoftPosteriors(rgba8: Uint8Array, dims: Vec3): void {
@@ -1904,7 +1904,7 @@ export class BrickAtlasGPU {
   }
 
   /**
-   * Layer 2: Upgrade Tissue Wand feature volume from geometric Hessian features to deep neural
+   * Upgrade Tissue Wand feature volume from geometric Hessian features to deep neural
    * 8-channel MeshNet-18 embeddings (updates GPU 3D textures + CPU mirror for instant clicks).
    * Call renderer.refreshAtlasBindings() immediately afterward to rebind Group 0.
    */

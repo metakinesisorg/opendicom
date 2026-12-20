@@ -12,7 +12,7 @@ import type {
 } from '../core/types';
 import { decodePixelData, TRANSFER_SYNTAX } from './codecs';
 import { parseLocalDicomSegVolume } from './dicomSeg';
-import { computePetSuvFactor, parseDicomTimeToSeconds } from './petSuv';
+import { computePetSuvFactor } from './petSuv';
 import { refineThickSliceVolume } from './thickSliceRefine';
 
 /* -------------------------------------------------------------------------- */
@@ -1012,9 +1012,4 @@ export async function assembleVolumesFromBuffers(
     studyDescription: first.studyDescription,
     volumes,
   };
-}
-
-/** Convenience helper for DICOMweb and tests. */
-export function parseDicomTime(tm: string | undefined): number | null {
-  return parseDicomTimeToSeconds(tm);
 }

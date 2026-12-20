@@ -176,14 +176,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
   }
 
-  // 3. Tissue Wand (Layer 2): can boost matched tissue up to 0.45 * tissuePresence
+  // 3. Tissue Wand: can boost matched tissue up to 0.45 * tissuePresence
   if (wandActive) {
     let tissuePresMax = smoothstep(0.04, 0.14, tMax);
     maxAlpha = max(maxAlpha, 0.46 * tissuePresMax);
     minAlpha = 0.0;
   }
 
-  // 4. Dedicated 3D Hessian Geometry Boost (Layer 3): probe hessianTexB conservatively
+  // 4. Dedicated 3D Hessian Geometry Boost: probe hessianTexB conservatively
   if (geomStructMax > 0.01) {
     let rawFloorMax = smoothstep(0.04, 0.14, tMax);
     if (rawFloorMax > 0.005) {

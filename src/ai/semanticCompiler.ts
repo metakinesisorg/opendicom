@@ -83,7 +83,7 @@ const ALL_TOTALSEG_IDS = [1, 2, 3, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15];
  */
 const CONCEPTS: ConceptDef[] = [
   // ---------------------------------------------------------------------------
-  // 1. Neuroanatomy — Circuits & Systems (MeshNet-18)
+  // 1. Neuroanatomy: Circuits & Systems (MeshNet-18)
   // ---------------------------------------------------------------------------
   {
     id: 'limbic',
@@ -272,7 +272,7 @@ const CONCEPTS: ConceptDef[] = [
   },
 
   // ---------------------------------------------------------------------------
-  // 2. Neuroanatomy — Individual Subcortical Structures (MeshNet-18)
+  // 2. Neuroanatomy: Individual Subcortical Structures (MeshNet-18)
   // ---------------------------------------------------------------------------
   {
     id: 'hippocampus',
@@ -418,7 +418,7 @@ const CONCEPTS: ConceptDef[] = [
   },
 
   // ---------------------------------------------------------------------------
-  // 5. Structural Geometry — Sheets / Membranes & Glass Shell
+  // 5. Structural Geometry: Sheets / Membranes & Glass Shell
   // ---------------------------------------------------------------------------
   {
     id: 'sheets_membranes',
@@ -805,7 +805,7 @@ function resolveConceptIds(
 }
 
 /**
- * Zero-Cloud Semantic Optical Compiler.
+ * Local Semantic View Compiler.
  * Deterministically compiles natural-language clinical queries into WebGPU optical,
  * transfer-function, segmentation, soft-posterior, geometry-boost, cutaway, and camera recipes.
  */
@@ -1199,7 +1199,7 @@ export function compileSemanticQuery(
     dedupedSummary.length > 0
       ? dedupedSummary.join(' · ')
       : trimmed.length > 0
-        ? 'No anatomical concepts matched — keeping current optical view'
+        ? 'No matching structures found'
         : 'Ready for anatomical query';
 
   const recipe: SemanticOpticalRecipe = {

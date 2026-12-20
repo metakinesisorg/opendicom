@@ -64,7 +64,6 @@ describe('3D Pathology-Guided Tumor Isolation on Real Clinical Scans', () => {
         reportText: report,
       });
 
-      console.log('NSCLC LUNG1-048 result:', res.summary, res.stats);
       expect(res.stats.lesionCount).toBe(1);
       expect(res.stats.tumorVolumeMl).toBeGreaterThan(5);
       expect(res.stats.expertValidation).toBeDefined();
@@ -90,7 +89,6 @@ describe('3D Pathology-Guided Tumor Isolation on Real Clinical Scans', () => {
         reportText: report,
       });
 
-      console.log('autoPET PETCT_b899150306 result:', res.summary, res.stats);
       expect(res.stats.lesionCount).toBeGreaterThanOrEqual(1);
       expect(res.stats.peakSuv).toBeGreaterThan(4.0);
       expect(res.stats.expertValidation).toBeDefined();
@@ -114,7 +112,6 @@ describe('3D Pathology-Guided Tumor Isolation on Real Clinical Scans', () => {
         reportText: report,
       });
 
-      console.log('UPENN-GBM-00009 result:', res.summary, res.stats);
       expect(res.stats.lesionCount).toBe(1);
       expect(res.stats.tumorVolumeMl).toBeGreaterThan(3);
       expect(res.stats.tumorVolumeMl).toBeLessThan(180);
@@ -137,7 +134,6 @@ describe('3D Pathology-Guided Tumor Isolation on Real Clinical Scans', () => {
         reportText: report,
       });
 
-      console.log('VS-MC-RC-044 result:', res.summary, res.stats);
       expect(res.stats.lesionCount).toBe(1);
       expect(res.stats.tumorVolumeMl).toBeGreaterThan(0.3);
       expect(res.stats.tumorVolumeMl).toBeLessThan(60);

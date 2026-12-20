@@ -46,10 +46,8 @@ fn gelu(x: f32) -> f32 {
   return 0.5 * x * (1.0 + tanh(arg));
 }
 
-// ============================================================================
 // 1. Layer 0: 1-channel -> 16-channel 3x3x3 Conv3d (dilation = 1, padding = 1)
 //    weights0 repacked on host as [kIdx (0..26), oc (0..15)] = 432 floats.
-// ============================================================================
 @compute @workgroup_size(8, 4, 2)
 fn conv0(@builtin(global_invocation_id) gid: vec3<u32>) {
   let w = gid.x;
@@ -113,11 +111,9 @@ fn conv0(@builtin(global_invocation_id) gid: vec3<u32>) {
   featDst[outBase + 7u] = packPair(acc[14], acc[15]);
 }
 
-// ============================================================================
 // 2. Hidden Layers 1..12: 16-channel -> 16-channel dilated 3x3x3 Conv3d
 //    weightsHidden repacked on host as [kIdx (0..26), oc (0..15), icPair (0..7)]
 //    (3456 vec2<f32> = 27.6 KB, stays resident in L1 cache).
-// ============================================================================
 @compute @workgroup_size(8, 4, 2)
 fn convHidden(@builtin(global_invocation_id) gid: vec3<u32>) {
   let w = gid.x;
@@ -200,11 +196,9 @@ fn convHidden(@builtin(global_invocation_id) gid: vec3<u32>) {
   featDst[outBase + 7u] = packPair(acc[14], acc[15]);
 }
 
-// ============================================================================
 // 3a. GroupNorm Stage 1: Per-channel Welford/Chan reduction over chunks
 //     Dispatch: (numChunks, 8, 1) where wgId.y = channel pair p in 0..7.
 //     Zero CPU readback, immune to catastrophic cancellation in f32.
-// ============================================================================
 @compute @workgroup_size(256, 1, 1)
 fn reduceStats(
   @builtin(local_invocation_id) lidVec: vec3<u32>,
@@ -280,10 +274,8 @@ fn reduceStats(
   }
 }
 
-// ============================================================================
 // 3b. GroupNorm Stage 2: Finalize per-channel mean & invStd on GPU
 //     Dispatch: (16, 1, 1) where wgId.x = channel c in 0..15.
-// ============================================================================
 @compute @workgroup_size(256, 1, 1)
 fn finalizeStats(
   @builtin(local_invocation_id) lidVec: vec3<u32>,
@@ -343,9 +335,7 @@ fn finalizeStats(
   }
 }
 
-// ============================================================================
 // 3c. GroupNorm (num_groups = 16, affine) + GELU in-place on featDst
-// ============================================================================
 @compute @workgroup_size(8, 4, 2)
 fn groupNormGelu(@builtin(global_invocation_id) gid: vec3<u32>) {
   let w = gid.x;
@@ -375,12 +365,10 @@ fn groupNormGelu(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 }
 
-// ============================================================================
 // 4. Final 1x1x1 Classifier + Argmax + 4-Channel Soft Posteriors (18 classes)
 //    clsWeights: [0..287] = model.39.weight [18, 16], [288..305] = model.39.bias [18].
 //    Writes discrete argmax to outLabels[voxIdx] and packed RGBA8UNORM biological
 //    brain tissue spectrum (Cortex, White Matter, Ventricles/CSF, Subcortical) to outSoftPost[voxIdx].
-// ============================================================================
 @compute @workgroup_size(8, 4, 2)
 fn classifyArgmax(@builtin(global_invocation_id) gid: vec3<u32>) {
   let w = gid.x;
@@ -458,12 +446,10 @@ fn classifyArgmax(@builtin(global_invocation_id) gid: vec3<u32>) {
   outSoftPost[voxIdx] = pack4x8unorm(softVec);
 }
 
-// ============================================================================
 // 5. Layer-13 8-Channel Neural Embedding Extractor (2x Downsampled)
 //    Averages 2x2x2 blocks from Layer-13 16-channel feature buffer (featSrc),
 //    projects 16ch -> 8 orthonormal zero-DC components, L2-normalizes onto S^7,
 //    and packs [-1, 1] -> [0, 1] into outEmbedA (e0..e3) & outEmbedB (e4..e7).
-// ============================================================================
 @compute @workgroup_size(4, 4, 4)
 fn extractEmbeddings(@builtin(global_invocation_id) gid: vec3<u32>) {
   let embedD = (params.dimD + 1u) >> 1u;

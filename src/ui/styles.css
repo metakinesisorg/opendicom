@@ -1,8 +1,4 @@
-/* ============================================================================
-   Kinesis — Spatial Dark-Room Radiology Interface
-   Obsidian canvas, hairline restraint, warm mauve signal accent,
-   progressive-disclosure optics & whisper-quiet telemetry.
-   ========================================================================= */
+/* Kinesis DICOM Dark-Room Radiology Stylesheet */
 
 :root {
   color-scheme: dark;
@@ -85,9 +81,7 @@ select {
   color: inherit;
 }
 
-/* ============================================================================
-   Shell Grid
-   ========================================================================= */
+/* Shell Grid */
 
 #app,
 .kinesis-app {
@@ -111,9 +105,7 @@ select {
   grid-template-columns: minmax(0, 1fr) 0px;
 }
 
-/* ============================================================================
-   40px Borderless Canvas-First Topbar
-   ========================================================================= */
+/* 40px Borderless Canvas-First Topbar */
 
 .topbar {
   grid-area: topbar;
@@ -152,11 +144,6 @@ select {
   opacity: 0.9;
 }
 
-.topbar__spacer {
-  flex: 1 1 auto;
-  min-width: 16px;
-}
-
 .topbar__right {
   display: flex;
   align-items: center;
@@ -171,13 +158,6 @@ select {
   letter-spacing: 0.03em;
   color: var(--accent);
   white-space: nowrap;
-}
-
-.topbar__sep {
-  width: 1px;
-  height: 14px;
-  background: var(--hairline);
-  flex: none;
 }
 
 /* Unified Study & Case Pill */
@@ -553,9 +533,7 @@ select {
   color: var(--ink-faint);
 }
 
-/* ============================================================================
-   Shared Minimal Controls (Buttons, Segmented, Select, Switch, Range)
-   ========================================================================= */
+/* Shared Minimal Controls (Buttons, Segmented, Select, Switch, Range) */
 
 .btn {
   display: inline-flex;
@@ -690,25 +668,6 @@ select {
 .select:focus-visible {
   outline: 1px solid var(--accent-line);
   outline-offset: 1px;
-}
-
-.select--inline {
-  max-width: 146px;
-  height: 20px;
-  padding: 0 18px 0 6px;
-  border-color: transparent;
-  background-color: transparent;
-  background-position:
-    calc(100% - 8px) 8px,
-    calc(100% - 4px) 8px;
-  font-size: 10px;
-  color: var(--ink-dim);
-  text-overflow: ellipsis;
-}
-
-.select--inline:hover {
-  background-color: rgba(255, 255, 255, 0.04);
-  border-color: var(--hairline);
 }
 
 .num-input {
@@ -856,9 +815,7 @@ input[type='range']:disabled {
   background: var(--accent);
 }
 
-/* ============================================================================
-   Workspace + Viewport Layouts
-   ========================================================================= */
+/* Workspace + Viewport Layouts */
 
 .workspace {
   grid-area: workspace;
@@ -907,9 +864,7 @@ input[type='range']:disabled {
   display: none;
 }
 
-/* ============================================================================
-   Viewports & Whisper-Quiet Badges
-   ========================================================================= */
+/* Viewports & Whisper-Quiet Badges */
 
 .viewport {
   position: relative;
@@ -1052,13 +1007,6 @@ input[type='range']:disabled {
   gap: 2px;
 }
 
-.vp-dock__sep {
-  width: 1px;
-  height: 13px;
-  flex: none;
-  background: rgba(255, 255, 255, 0.09);
-}
-
 .vp-dock__btn {
   display: inline-flex;
   align-items: center;
@@ -1097,9 +1045,7 @@ input[type='range']:disabled {
   outline-offset: 1px;
 }
 
-/* ============================================================================
-   Progressive-Disclosure 276px Inspector Rail
-   ========================================================================= */
+/* Progressive-Disclosure 276px Inspector Rail */
 
 .inspector-rail {
   grid-area: inspector;
@@ -1230,14 +1176,6 @@ input[type='range']:disabled {
   color: var(--ink-faint);
 }
 
-.inspector__empty {
-  padding: 28px 16px;
-  text-align: center;
-  font-size: 11px;
-  line-height: 1.55;
-  color: var(--ink-faint);
-}
-
 /* Fields */
 .field {
   display: flex;
@@ -1359,33 +1297,6 @@ input[type='range']:disabled {
   margin-top: 9px;
 }
 
-.auto-summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.02);
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.02em;
-  color: var(--ink-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.auto-summary::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 6px rgba(127, 201, 160, 0.65);
-}
-
 .mask-mode-seg {
   width: 100%;
 }
@@ -1397,16 +1308,7 @@ input[type='range']:disabled {
   border-color: var(--accent-line);
 }
 
-.smart-presets-label {
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  color: var(--ink-whisper);
-  margin-top: 2px;
-}
-
-/* Semantic Optical Command Bar */
+/* Quick View Command Bar */
 .semantic-bar {
   display: flex;
   align-items: center;
@@ -1548,65 +1450,11 @@ input[type='range']:disabled {
   box-shadow: none;
 }
 
-/* Spectra Tab (Soft Posteriors, Tissue Wand, Geometry Spectra) */
-.spectra-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.spectra-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.02);
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.02em;
-  color: var(--ink-faint);
-}
-
-.spectra-badge::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--ink-whisper);
-}
-
-.spectra-badge.is-active {
-  color: var(--ink-dim);
-  border-color: rgba(196, 149, 180, 0.25);
-  background: rgba(196, 149, 180, 0.06);
-}
-
-.spectra-badge.is-active::before {
-  background: var(--ok);
-  box-shadow: 0 0 6px rgba(127, 201, 160, 0.65);
-}
-
-.spectra-badge--inline {
-  padding: 2px 6px;
-  font-size: 8.5px;
-  border-radius: 999px;
-}
-
 .wand-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-}
-
-.wand-hint {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  line-height: 1.35;
-  color: var(--ink-faint);
 }
 
 .wand-status {
@@ -1630,66 +1478,6 @@ input[type='range']:disabled {
   height: 5px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-/* Tissue Isolation Chips */
-.tissue-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.tissue-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 23px;
-  max-width: 100%;
-  padding: 0 8px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--ink-dim);
-  font-size: 10.5px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color 120ms ease,
-    background 120ms ease,
-    border-color 120ms ease;
-}
-
-.tissue-chip:hover {
-  color: var(--ink);
-  border-color: var(--hairline-mid);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.tissue-chip__dot {
-  width: 5px;
-  height: 5px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--chip-color, var(--accent));
-  opacity: 0.72;
-}
-
-.tissue-chip.is-active,
-.tissue-chip[aria-pressed='true'] {
-  color: #f4e8f0;
-  background: rgba(196, 149, 180, 0.17);
-  border-color: var(--accent-line);
-}
-
-.tissue-chip.is-active .tissue-chip__dot,
-.tissue-chip[aria-pressed='true'] .tissue-chip__dot {
-  opacity: 1;
-  box-shadow: 0 0 6px var(--chip-color, var(--accent));
-}
-
-.tissue-chip:focus-visible {
-  outline: 1px solid var(--accent-line);
-  outline-offset: 1px;
 }
 
 /* Transfer Function Widget */
@@ -1935,9 +1723,7 @@ input[type='range']:disabled {
   border-color: var(--accent-line);
 }
 
-/* ============================================================================
-   Whisper-Quiet 24px Bottom Telemetry Bar
-   ========================================================================= */
+/* Whisper-Quiet 24px Bottom Telemetry Bar */
 
 .telemetry {
   grid-area: telemetry;
@@ -1996,9 +1782,7 @@ input[type='range']:disabled {
   color: rgba(255, 255, 255, 0.32);
 }
 
-/* ============================================================================
-   Drag & Drop Overlay
-   ========================================================================= */
+/* Drag & Drop Overlay */
 
 .drop-overlay {
   position: fixed;
@@ -2063,9 +1847,7 @@ input[type='range']:disabled {
   opacity: 0.8;
 }
 
-/* ============================================================================
-   Loading Bar & Error Banner
-   ========================================================================= */
+/* Loading Bar & Error Banner */
 
 .loading-bar {
   position: absolute;
@@ -2170,9 +1952,7 @@ input[type='range']:disabled {
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
 }
 
-/* ============================================================================
-   Utilities
-   ========================================================================= */
+/* Utilities */
 
 .mono {
   font-family: var(--font-mono);
@@ -2203,10 +1983,7 @@ input[type='range']:disabled {
   display: none;
 }
 
-/* ============================================================================
-   Mobile & Narrow Touch Layout (<= 860px)
-   Desktop (> 860px) remains 100% unchanged above.
-   ========================================================================= */
+/* Mobile & Narrow Touch Layout (<= 860px) - Desktop (> 860px) remains 100% unchanged above. */
 
 @media (max-width: 860px) {
   :root {
@@ -2237,16 +2014,8 @@ input[type='range']:disabled {
     gap: 7px;
   }
 
-  .topbar__spacer {
-    min-width: 4px;
-  }
-
   .topbar__right {
     gap: 6px;
-  }
-
-  .topbar__sep {
-    display: none;
   }
 
   .topbar__loading {
@@ -2626,12 +2395,6 @@ input[type='range']:disabled {
     font-size: 11px;
   }
 
-  .tissue-chip {
-    height: 28px;
-    padding: 0 10px;
-    font-size: 11px;
-  }
-
   .segmented__item {
     height: 28px;
     font-size: 11px;
@@ -2677,48 +2440,9 @@ input[type='range']:disabled {
   .telemetry__hint {
     display: none;
   }
-
-  .topbar__action--phi,
-  .topbar__sep--desktop {
-    display: none;
-  }
-
-  .topbar__action--share {
-    padding: 0 7px;
-    font-size: 10.5px;
-  }
 }
 
-/* ============================================================================
-   Topbar Actions (Hide PHI, Share), RUO Notice, Toast & WebGPU Fallback Card
-   ========================================================================= */
-
-.topbar__action {
-  height: 26px;
-  padding: 0 9px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--hairline);
-  background: transparent;
-  color: var(--ink-dim);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-  white-space: nowrap;
-}
-
-.topbar__action:hover {
-  color: var(--ink);
-  border-color: var(--hairline-mid);
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.topbar__action.is-active {
-  color: var(--accent);
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-}
+/* RUO Notice, Toast & WebGPU Fallback Card */
 
 .case-sheet__ruo {
   margin-top: 6px;
@@ -2808,32 +2532,7 @@ input[type='range']:disabled {
   line-height: 1.7;
 }
 
-/* ============================================================================
-   Pathology-Guided Tumor Isolation Card
-   ========================================================================= */
-
-.path-section {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.section-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.path-source {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--ink-faint);
-  max-width: 135px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Clinical Note Screening Controls */
 
 .path-textarea {
   width: 100%;
@@ -2894,22 +2593,7 @@ input[type='range']:disabled {
   font-size: 10.5px;
 }
 
-.path-summary {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.4;
-  color: var(--ink);
-  padding: 7px 9px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-panel-raised);
-  border: 1px solid var(--hairline-mid);
-  border-left: 2px solid var(--accent);
-}
-
-/* ============================================================================
-   Simplicity-Forward Clinical Typography, Overflow Menu, Presets & Overlays
-   ========================================================================= */
+/* Clinical Typography, Overflow Menu, Presets & Overlays */
 
 .inspector__label {
   font-family: var(--font-ui);

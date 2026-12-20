@@ -429,9 +429,7 @@ export async function segmentCtSmartAnatomy(
 
   const bfsQueue = new Int32Array(wTotal);
 
-  // ==========================================================================
   // Step 1: 3D Connected-Component Body Isolation (Strips CT Table & Headrest)
-  // ==========================================================================
   onProgress?.('Stripping CT scanner table & headrest...', 28);
   await yieldFrame();
 
@@ -453,9 +451,7 @@ export async function segmentCtSmartAnatomy(
     bodyMask = dilate6(coreBody, wx, wy, wz, 2);
   }
 
-  // ==========================================================================
   // Step 2: Exterior Air Flood-Fill & Internal Airways / Sinuses Detection
-  // ==========================================================================
   onProgress?.('Detecting internal airways & sinuses...', 48);
 
   const extAir = new Uint8Array(wTotal);
@@ -548,9 +544,7 @@ export async function segmentCtSmartAnatomy(
     }
   }
 
-  // ==========================================================================
   // Step 3: Intracranial Cavity Detection (Cardinal Skull-Bone Ray Enclosure)
-  // ==========================================================================
   onProgress?.('Isolating intracranial brain & ventricular vault...', 66);
   await yieldFrame();
 
@@ -602,10 +596,8 @@ export async function segmentCtSmartAnatomy(
     intracranialMask = dilate6(vaultCore, wx, wy, wz, 2, brainConstraint);
   }
 
-  // ==========================================================================
   // Step 4: Continuous 4-Channel Soft Posteriors (RGBA8UNORM on <= 160 Grid)
   //   R = Bone / Skull, G = Contrast Vessels, B = Brain / Soft Organs, A = Airways / CSF
-  // ==========================================================================
   onProgress?.('Computing continuous CT soft tissue posteriors...', 76);
 
   const softPosteriors = new Uint8Array(wTotal * 4);
@@ -665,9 +657,7 @@ export async function segmentCtSmartAnatomy(
     }
   }
 
-  // ==========================================================================
   // Step 5: Full-Resolution Exact HU Classification (Razor-Sharp 512x512 Edges)
-  // ==========================================================================
   onProgress?.('Classifying full-resolution CT anatomy...', 86);
   await yieldFrame();
 

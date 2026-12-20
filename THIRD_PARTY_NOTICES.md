@@ -26,7 +26,7 @@ Kinesis DICOM is released under the MIT License (`LICENSE`). It bundles or fetch
    - Source: The Cancer Imaging Archive (TCIA)
    - Citation: Bakas, S., Sako, C., Akbari, H., Bilello, M., Sotiras, A., Shukla, G., Rudie, J. D., Flores Santamaria, N., Fathi Kazerooni, A., Pati, S., Rathore, S., Mamourian, E., Ha, S. M., Parker, W., Doshi, J., Baid, U., Bergman, M., Binder, Z. A., Verma, R., Lustig, R. A., Desai, A. S., Bagley, S. J., Mourelatos, Z., Morrissette, J., Watt, C. D., Brem, S., Wolf, R. L., Melhem, E. R., Nasrallah, M. P., Mohan, S., O'Rourke, D. M., & Davatzikos, C. (2021). *Multi-parametric magnetic resonance imaging (mpMRI) scans for de novo Glioblastoma (GBM) patients from the University of Pennsylvania Health System (UPENN-GBM)*. TCIA. https://doi.org/10.7937/TCIA.709X-DN49
 
-3. **FDG-PET-CT-Lesions / autoPET (`PETCT_2ad62beb52`)**
+3. **FDG-PET-CT-Lesions / autoPET (`PETCT_b899150306`)**
    - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
    - Source: The Cancer Imaging Archive (TCIA)
    - Citation: Gatidis, S., & Kuestner, T. (2022). *A whole-body FDG-PET/CT dataset with manually annotated tumor lesions (FDG-PET-CT-Lesions)*. TCIA. https://doi.org/10.7937/GKR0-XV29

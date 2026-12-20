@@ -1,4 +1,4 @@
-// Kinesis DICOM — Single-Pass WebGPU Volumetric Path Tracer, DVR, and MIP Shader
+// Kinesis DICOM - Single-Pass WebGPU Volumetric Path Tracer, DVR, and MIP Shader
 // Features:
 //  - 32^3 -> 34^3 ghost-bordered brick atlas with seamless hardware trilinear filtering
 //  - 3D DDA macrocell empty-space skipping + Woodcock delta tracking
@@ -51,13 +51,13 @@ struct PathTraceUniforms {
   cutawayOrigin: vec4<f32>, // xyz = mprCrosshairUvw, w = slabHalfWidthUvw
   cutawayFlags: vec4<u32>,  // x = cutawayMode (0=none,1=half,2=quad,3=slab), y = cutPlaneShading, z = octantMask, w = halfAxis
 
-  softWeights: vec4<f32>,   // Layer 1: [wR, wG, wB, wA] soft tissue posterior weights in [0..1]
-  geomBoost: vec4<f32>,     // Layer 3: [vesselness, sheetness, blobness, edgeGlass]
-  wandFlags: vec4<f32>,     // Layer 2: x = wandEnabled (0|1), y = hasNeg (0|1), z = specificity, w = wandGlassContext (0|1)
-  wandPosA: vec4<f32>,      // Layer 2: positive prototype features A
-  wandPosB: vec4<f32>,      // Layer 2: positive prototype features B
-  wandNegA: vec4<f32>,      // Layer 2: negative exclude prototype features A
-  wandNegB: vec4<f32>,      // Layer 2: negative exclude prototype features B
+  softWeights: vec4<f32>,   // [wR, wG, wB, wA] soft tissue posterior weights in [0..1]
+  geomBoost: vec4<f32>,     // [vesselness, sheetness, blobness, edgeGlass]
+  wandFlags: vec4<f32>,     // x = wandEnabled (0|1), y = hasNeg (0|1), z = specificity, w = wandGlassContext (0|1)
+  wandPosA: vec4<f32>,      // positive prototype features A
+  wandPosB: vec4<f32>,      // positive prototype features B
+  wandNegA: vec4<f32>,      // negative exclude prototype features A
+  wandNegB: vec4<f32>,      // negative exclude prototype features B
   spectraFlags: vec4<u32>,  // x = softPosteriorsActive (0|1), y = isCT (0|1), z = maxBounces (0..3), w = fastInteractive (0|1)
 
   prevViewProj: mat4x4<f32>, // Previous frame camera projection for volumetric temporal reprojection
@@ -581,7 +581,7 @@ fn evalMediumSample(ctUvw: vec3<f32>, rawScalar: f32) -> MediumSample {
   );
   var med: MediumSample;
 
-  // Layer 1: Continuous Hardware-Trilinear Soft Probabilistic Tissue Gating
+  // Continuous Hardware-Trilinear Soft Probabilistic Tissue Gating
   if (SPEC_HAS_SPECTRA && u.spectraFlags.x == 1u) {
     let tf = sampleTF(rawScalar);
     let p = textureSampleLevel(softPostTex, linearSampler, ctUvw, 0.0);
@@ -665,7 +665,7 @@ fn evalMediumSample(ctUvw: vec3<f32>, rawScalar: f32) -> MediumSample {
     }
   }
 
-  // Layer 2: Zero-Shot 8-D Learned + Geometric Tissue Wand (RBF prototype + negative repulsion)
+  // Zero-Shot 8-D Learned + Geometric Tissue Wand (RBF prototype + negative repulsion)
   let wandOn = SPEC_HAS_SPECTRA && (u.wandFlags.x > 0.5);
   if (wandOn) {
     let fa = textureSampleLevel(featTexA, linearSampler, ctUvw, 0.0);
@@ -707,8 +707,8 @@ fn evalMediumSample(ctUvw: vec3<f32>, rawScalar: f32) -> MediumSample {
     }
   }
 
-  // Layer 3: Dedicated Immutable 3D Hessian Differential-Geometry Spectra
-  // (Vesselness / Sheetness / Blobness / Edge Glass — decoupled from MeshNet neural embeddings)
+  // Dedicated Immutable 3D Hessian Differential-Geometry Spectra
+  // (Vesselness / Sheetness / Blobness / Edge Glass - decoupled from MeshNet neural embeddings)
   let gVessel = u.geomBoost.x;
   let gSheet = u.geomBoost.y;
   let gBlob = u.geomBoost.z;

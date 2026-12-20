@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileSemanticQuery } from '../src/ai/semanticCompiler';
 
-describe('Zero-Cloud Semantic Optical Compiler', () => {
+describe('Semantic View Compiler', () => {
   it('compiles cortical MRI request with MeshNet-18 auto-trigger when no SEG exists', () => {
     const recipe = compileSemanticQuery('only brain cortex in glass skull', {
       modality: 'MR',

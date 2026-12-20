@@ -383,9 +383,7 @@ export class AppShell {
     this.shellEl.dataset.inspector = this.inspectorCollapsed ? 'collapsed' : 'open';
     this.root.appendChild(this.shellEl);
 
-    // =========================================================================
     // 40px Borderless Canvas-First Topbar
-    // =========================================================================
     const topbar = el('header', 'topbar');
 
     const topLeft = el('div', 'topbar__left');
@@ -493,7 +491,7 @@ export class AppShell {
     sheetFooter.appendChild(footerActions);
     sheetFooter.appendChild(el('div', 'case-sheet__hint', 'Drop DICOM folder or ZIP anywhere'));
     sheetFooter.appendChild(
-      el('div', 'case-sheet__ruo', 'Research Use Only · Not FDA/CE Cleared · Zero-Cloud'),
+      el('div', 'case-sheet__ruo', 'Research use only · Not for clinical diagnosis'),
     );
     this.caseSheetEl.appendChild(sheetFooter);
 
@@ -626,9 +624,7 @@ export class AppShell {
     topbar.appendChild(topRight);
     this.shellEl.appendChild(topbar);
 
-    // =========================================================================
     // Workspace (4 WebGPU Canvases)
-    // =========================================================================
     this.workspaceEl = el('main', 'workspace');
     this.workspaceEl.dataset.layout = this.layout;
     this.workspaceEl.dataset.mobilePlane = this.activeMobilePlane;
@@ -772,9 +768,7 @@ export class AppShell {
 
     this.shellEl.appendChild(this.workspaceEl);
 
-    // =========================================================================
     // Mobile Sheet Backdrop (hidden on desktop) + Inspector Rail / Bottom Sheet
-    // =========================================================================
     const sheetBackdrop = el('div', 'sheet-backdrop');
     sheetBackdrop.setAttribute('aria-hidden', 'true');
     sheetBackdrop.addEventListener('click', () => {
@@ -839,9 +833,7 @@ export class AppShell {
 
     const railBody = el('div', 'inspector__body');
 
-    // =========================================================================
     // Tab 1: View (Calm, uncluttered primary clinical controls)
-    // =========================================================================
     const viewPanel = el('div', 'inspector-panel');
     viewPanel.setAttribute('role', 'tabpanel');
 
@@ -1345,10 +1337,7 @@ export class AppShell {
     this.tabPanels.set('view', viewPanel);
     railBody.appendChild(viewPanel);
 
-    // =========================================================================
-    // Tab 2: Analysis (Verified Case Metadata, 1-Click Seed Lesion + RECIST,
-    //        Structures/PET Fusion & Client-Side Anatomy AI)
-    // =========================================================================
+    // Tab 2: Analysis (Verified Case Metadata, 1-Click Seed Lesion + RECIST, (       Structures/PET Fusion & Client-Side Anatomy AI))
     const analysisPanel = el('div', 'inspector-panel is-hidden');
     analysisPanel.setAttribute('role', 'tabpanel');
 
@@ -1598,9 +1587,7 @@ export class AppShell {
     rail.appendChild(railBody);
     this.shellEl.appendChild(rail);
 
-    // =========================================================================
     // Quiet 24px Bottom Readout Bar (GPU diagnostics hidden by default)
-    // =========================================================================
     const telemetry = el('footer', 'telemetry');
 
     const telLeft = el('div', 'telemetry__left');
@@ -1619,9 +1606,7 @@ export class AppShell {
 
     this.shellEl.appendChild(telemetry);
 
-    // =========================================================================
     // Window-Wide Drag & Drop Overlay
-    // =========================================================================
     this.dropOverlayEl = el('div', 'drop-overlay');
     const frame = el('div', 'drop-overlay__frame');
     const frameInner = el('div');
@@ -1634,9 +1619,7 @@ export class AppShell {
     this.dropOverlayEl.appendChild(frame);
     this.shellEl.appendChild(this.dropOverlayEl);
 
-    // =========================================================================
     // Fixed Error Banner
-    // =========================================================================
     this.errorBannerEl = el('div', 'error-banner error-banner--fixed is-hidden');
     this.errorBannerEl.setAttribute('role', 'alert');
     this.errorBannerEl.appendChild(el('span', 'error-banner__icon', '!'));
@@ -2413,9 +2396,7 @@ export class AppShell {
     }
   }
 
-  // ===========================================================================
   // Helpers
-  // ===========================================================================
 
   private setActiveTab(tab: InspectorTab): void {
     this.activeTab = tab;

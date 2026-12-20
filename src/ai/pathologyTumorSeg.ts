@@ -1,5 +1,5 @@
 /**
- * Zero-Cloud 3D Pathology-Guided Tumor Localization & Volumetric Isolation Engine
+ * Client-Side 3D Pathology-Guided Tumor Localization & Volumetric Isolation Engine
  *
  * Uses structured clinical priors parsed from a pathology/radiology report
  * (histology, laterality, anatomic compartment, radiologic signature, expected size)
@@ -830,9 +830,7 @@ function evaluateAgainstExpertSeg(
   };
 }
 
-/* ============================================================================
- * Pipeline 1: 18F-FDG PET-CT Metabolic Tumor Isolation (PERCIST + Physio Mask)
- * ========================================================================== */
+/* Pipeline 1: 18F-FDG PET-CT Metabolic Tumor Isolation (PERCIST + Physio Mask) */
 
 function runPetCtPathologyIsolation(
   ctVol: VolumeData,
@@ -1112,9 +1110,7 @@ function runPetCtPathologyIsolation(
   return { parsed, segVolume, softPosteriors, softDims, stats, summary };
 }
 
-/* ============================================================================
- * Pipeline 2: Brain MRI Pathology-Guided Tumor Isolation (Asymmetry + Peel)
- * ========================================================================== */
+/* Pipeline 2: Brain MRI Pathology-Guided Tumor Isolation (Asymmetry + Peel) */
 
 function runBrainMriPathologyIsolation(
   mrVol: VolumeData,
@@ -1423,9 +1419,7 @@ function runBrainMriPathologyIsolation(
   return { parsed, segVolume, softPosteriors, softDims, stats, summary };
 }
 
-/* ============================================================================
- * Pipeline 3: Thoracic CT Lung Tumor Isolation (Lung Envelope + Vessel Strip)
- * ========================================================================== */
+/* Pipeline 3: Thoracic CT Lung Tumor Isolation (Lung Envelope + Vessel Strip) */
 
 function runThoracicCtPathologyIsolation(
   ctVol: VolumeData,
@@ -1667,9 +1661,7 @@ function runThoracicCtPathologyIsolation(
   return { parsed, segVolume, softPosteriors, softDims, stats, summary };
 }
 
-/* ============================================================================
- * Pipeline 4: Generic Head/Neck & Body CT Asymmetry Isolation
- * ========================================================================== */
+/* Pipeline 4: Generic Head/Neck & Body CT Asymmetry Isolation */
 
 function runGenericCtAsymmetryIsolation(
   ctVol: VolumeData,
@@ -1799,9 +1791,7 @@ function runGenericCtAsymmetryIsolation(
   return { parsed, segVolume, softPosteriors, softDims, stats, summary };
 }
 
-/* ============================================================================
- * Public Entrypoint
- * ========================================================================== */
+/* Public Entrypoint */
 
 export async function isolateTumorFromPathology(args: {
   primaryVolume: VolumeData;

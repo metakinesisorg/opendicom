@@ -1,5 +1,5 @@
 /**
- * Zero-Cloud Clinical Pathology & Radiology Report Parser + Verified TCIA/GDC Case Reports.
+ * Client-Side Clinical Pathology & Radiology Report Parser + Verified TCIA/GDC Case Reports.
  *
  * Extracts structured spatial, morphological, metabolic, and staging priors from free-text
  * pathology/radiology reports so the 3D Pathology Tumor Isolator can localize and segment

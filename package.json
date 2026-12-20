@@ -4,7 +4,7 @@
   "private": false,
   "license": "MIT",
   "type": "module",
-  "description": "Zero-cloud WebGPU clinical DICOM 3D volumetric path tracer, bricked out-of-core engine, and client-side AI oncology workstation",
+  "description": "Lightweight WebGPU 3D volumetric DICOM path tracer, linked MPR workstation, and local segmentation suite",
   "keywords": [
     "dicom",
     "webgpu",

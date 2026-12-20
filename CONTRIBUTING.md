@@ -32,5 +32,5 @@ pnpm run build
 - **WGSL Tint Strictness:**
   - Never name WGSL variables or struct fields `active` (reserved in several Tint versions).
   - Always parenthesize comparison expressions inside `select((a < b), (c > d), cond)`.
-- **Zero-Cloud Privacy:** Do not add external font CDNs, analytics, or backend upload calls. Never serialize local filenames or DICOM PHI into share URLs.
+- **Local-First Privacy:** Do not add external font CDNs, analytics, or backend upload calls. Never serialize local filenames or DICOM PHI into share URLs.
 - **No Large Binaries in Git:** Do not commit `.zip` archives or large `.onnx` models; register them in `public/manifest.json` instead.

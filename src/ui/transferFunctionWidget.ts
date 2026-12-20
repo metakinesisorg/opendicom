@@ -141,9 +141,7 @@ export class TransferFunctionWidget {
     this.container.classList.remove('kinesis-tf-widget');
   }
 
-  // --------------------------------------------------------------------------
   // Pointer Interaction
-  // --------------------------------------------------------------------------
 
   private readonly handlePointerEnter = (): void => {
     this.isCanvasHovered = true;
@@ -317,9 +315,7 @@ export class TransferFunctionWidget {
     this.onPointsChange(this.points.map((p) => this.clonePoint(p)));
   }
 
-  // --------------------------------------------------------------------------
   // Geometry & Data Helpers
-  // --------------------------------------------------------------------------
 
   private getPlotBounds(): {
     x0: number;
@@ -518,9 +514,7 @@ export class TransferFunctionWidget {
     return `${scalarStr} ${this.unitLabel(preset)} · α ${clamp01(point.opacity).toFixed(2)}`;
   }
 
-  // --------------------------------------------------------------------------
   // Rendering
-  // --------------------------------------------------------------------------
 
   private render(): void {
     const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
