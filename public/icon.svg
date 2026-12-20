@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b0d12"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#c495b4" stroke-opacity="0.28" stroke-width="6"/>
+  <text x="256" y="328" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="220" font-weight="600" letter-spacing="-8" fill="#d8b4e2">MK</text>
+</svg>

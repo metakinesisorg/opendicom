@@ -1,5 +1,10 @@
 import './styles.css';
 import { parsePathologyReport } from '../ai/pathologyParser';
+import {
+  VLM_PROVIDER_PRESETS,
+  isLocalEndpointUrl,
+  type VlmScoutConfig,
+} from '../ai/vlmSliceScout';
 import { getSuggestedPrompts } from '../ai/semanticCompiler';
 import {
   BRAIN_SOFT_SPECTRUM_LABELS,
@@ -75,7 +80,9 @@ export interface AppShellCallbacks {
   onToggleSegment: (segId: number) => void;
   onSoloSegment: (segId: number) => void;
   onRunAutoAnatomy: (mode: AutoAnatomyMode) => void;
-  onToggleSeedMode: (enabled: boolean) => void;
+  onToggleSeedMode: (enabled: boolean, useSam?: boolean) => void;
+  onRunVlmScout: (config: VlmScoutConfig) => void;
+  onInstallOfflineApp: () => void;
   onRunPathologyIsolation: (reportText: string) => void;
   onFocusPathologyTumor: () => void;
   onRestoreExpertSeg: () => void;
@@ -260,7 +267,11 @@ export class AppShell {
   private readonly caseMetaSourceEl: HTMLElement;
   private readonly caseMetaGridEl: HTMLElement;
   private readonly seedLesionBtn: HTMLButtonElement;
+  private readonly samLesionBtn: HTMLButtonElement;
   private readonly seedHintEl: HTMLElement;
+  private readonly vlmRunBtn: HTMLButtonElement;
+  private readonly vlmStatusEl: HTMLElement;
+  private seedUseSam = false;
   private readonly pathSourceEl: HTMLElement;
   private readonly pathTextarea: HTMLTextAreaElement;
   private readonly pathChipsEl: HTMLElement;
@@ -587,6 +598,15 @@ export class AppShell {
       this.callbacks.onSnapshotPng();
     });
     this.moreMenuEl.appendChild(exportPngBtn);
+
+    const installOfflineBtn = el('button', 'more-menu__item', 'Install offline app');
+    installOfflineBtn.type = 'button';
+    installOfflineBtn.setAttribute('role', 'menuitem');
+    installOfflineBtn.addEventListener('click', () => {
+      this.setMoreMenuOpen(false);
+      this.callbacks.onInstallOfflineApp();
+    });
+    this.moreMenuEl.appendChild(installOfflineBtn);
 
     this.moreMenuEl.appendChild(el('div', 'more-menu__sep'));
 
@@ -1357,15 +1377,27 @@ export class AppShell {
     lesionSection.appendChild(el('div', 'inspector__label', 'Lesion Measurement'));
 
     const lesionActions = el('div', 'path-actions');
-    this.seedLesionBtn = el('button', 'btn btn--accent path-btn-primary', 'Seed Lesion (Click Slice)');
+    this.seedLesionBtn = el('button', 'btn btn--accent path-btn-primary', 'Seed Lesion');
     this.seedLesionBtn.type = 'button';
-    this.seedLesionBtn.title = 'Click directly on a lesion in any 2D MPR slice to segment in 3D and measure axial RECIST 1.1';
+    this.seedLesionBtn.title = 'Click inside a lesion on any 2D MPR slice for instant (<60 ms) 3D isolation and RECIST 1.1';
     this.seedLesionBtn.setAttribute('aria-pressed', 'false');
     this.seedLesionBtn.addEventListener('click', () => {
-      this.setSeedMode(!this.seedModeActive);
-      this.callbacks.onToggleSeedMode(this.seedModeActive);
+      const next = !(this.seedModeActive && !this.seedUseSam);
+      this.setSeedMode(next, false);
+      this.callbacks.onToggleSeedMode(next, false);
     });
     lesionActions.appendChild(this.seedLesionBtn);
+
+    this.samLesionBtn = el('button', 'btn path-btn-secondary', 'SlimSAM AI');
+    this.samLesionBtn.type = 'button';
+    this.samLesionBtn.title = 'Click inside a lesion on an Axial slice to segment with local 13 MB SlimSAM-77 ONNX';
+    this.samLesionBtn.setAttribute('aria-pressed', 'false');
+    this.samLesionBtn.addEventListener('click', () => {
+      const next = !(this.seedModeActive && this.seedUseSam);
+      this.setSeedMode(next, true);
+      this.callbacks.onToggleSeedMode(next, true);
+    });
+    lesionActions.appendChild(this.samLesionBtn);
 
     this.pathFocusBtn = el('button', 'btn path-btn-secondary is-hidden', 'Cutaway');
     this.pathFocusBtn.type = 'button';
@@ -1424,6 +1456,106 @@ export class AppShell {
     noteBody.appendChild(this.pathIsolateBtn);
     noteDetails.appendChild(noteBody);
     lesionSection.appendChild(noteDetails);
+
+    // Collapsible Opt-In BYOK AI Slice Scout (Local Ollama / NVIDIA NIM / Custom)
+    const vlmDetails = el('details', 'disclosure');
+    vlmDetails.appendChild(el('summary', 'disclosure__summary', 'AI Slice Scout (Local / NIM)'));
+    const vlmBody = el('div', 'disclosure__body');
+
+    const providerSelect = el('select', 'select');
+    providerSelect.setAttribute('aria-label', 'AI Scout provider');
+    for (const preset of VLM_PROVIDER_PRESETS) {
+      const opt = el('option', undefined, preset.label);
+      opt.value = preset.id;
+      providerSelect.appendChild(opt);
+    }
+    vlmBody.appendChild(providerSelect);
+
+    const endpointInput = el('input', 'num-input');
+    endpointInput.type = 'url';
+    endpointInput.placeholder = 'Endpoint URL (https:// or http://localhost:11434/...)';
+    endpointInput.value = VLM_PROVIDER_PRESETS[0].endpointUrl;
+    endpointInput.setAttribute('aria-label', 'AI endpoint URL');
+    vlmBody.appendChild(endpointInput);
+
+    const modelInput = el('input', 'num-input');
+    modelInput.type = 'text';
+    modelInput.placeholder = 'Model (e.g. medgemma or meta/llama-3.2-90b-vision-instruct)';
+    modelInput.value = VLM_PROVIDER_PRESETS[0].defaultModel;
+    modelInput.setAttribute('aria-label', 'AI model name');
+    vlmBody.appendChild(modelInput);
+
+    const apiKeyInput = el('input', 'num-input is-hidden');
+    apiKeyInput.type = 'password';
+    apiKeyInput.placeholder = 'API key / NIM token (kept in session only)';
+    apiKeyInput.autocomplete = 'off';
+    apiKeyInput.setAttribute('aria-label', 'API key');
+    try {
+      const savedKey = sessionStorage.getItem('kinesis_byok_key');
+      if (savedKey) apiKeyInput.value = savedKey;
+    } catch {
+      // Ignore storage access restrictions
+    }
+    apiKeyInput.addEventListener('input', () => {
+      try {
+        if (apiKeyInput.value.trim()) {
+          sessionStorage.setItem('kinesis_byok_key', apiKeyInput.value.trim());
+        } else {
+          sessionStorage.removeItem('kinesis_byok_key');
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    });
+    vlmBody.appendChild(apiKeyInput);
+
+    const confirmWrap = el('label', 'vlm-confirm is-hidden');
+    const confirmCheck = el('input');
+    confirmCheck.type = 'checkbox';
+    confirmWrap.appendChild(confirmCheck);
+    confirmWrap.appendChild(
+      el('span', undefined, 'Confirm anonymized scan before sending 16-slice contact sheet'),
+    );
+    vlmBody.appendChild(confirmWrap);
+
+    const syncVlmEndpointUi = (): void => {
+      const isLocal = isLocalEndpointUrl(endpointInput.value);
+      const pid = providerSelect.value;
+      apiKeyInput.classList.toggle('is-hidden', isLocal && pid !== 'custom');
+      confirmWrap.classList.toggle('is-hidden', isLocal);
+    };
+
+    providerSelect.addEventListener('change', () => {
+      const found = VLM_PROVIDER_PRESETS.find((p) => p.id === providerSelect.value);
+      if (found) {
+        if (found.endpointUrl) endpointInput.value = found.endpointUrl;
+        if (found.defaultModel) modelInput.value = found.defaultModel;
+      }
+      confirmCheck.checked = false;
+      syncVlmEndpointUi();
+    });
+    endpointInput.addEventListener('input', syncVlmEndpointUi);
+    syncVlmEndpointUi();
+
+    this.vlmRunBtn = el('button', 'btn', 'Scout Slices & Isolate');
+    this.vlmRunBtn.type = 'button';
+    this.vlmRunBtn.style.width = '100%';
+    this.vlmRunBtn.addEventListener('click', () => {
+      this.callbacks.onRunVlmScout({
+        endpointUrl: endpointInput.value.trim(),
+        model: modelInput.value.trim(),
+        apiKey: apiKeyInput.value.trim() || undefined,
+        clinicalNote: this.pathTextarea.value.trim() || undefined,
+        anonymizationConfirmed: confirmCheck.checked,
+      });
+    });
+    vlmBody.appendChild(this.vlmRunBtn);
+
+    this.vlmStatusEl = el('div', 'meta-note is-hidden');
+    vlmBody.appendChild(this.vlmStatusEl);
+
+    vlmDetails.appendChild(vlmBody);
+    lesionSection.appendChild(vlmDetails);
     analysisPanel.appendChild(lesionSection);
 
     // 3. PET Fusion Section (shown only when activePet !== null)
@@ -2038,12 +2170,35 @@ export class AppShell {
     this.sppBadgeEl.classList.toggle('is-hidden', !visible);
   }
 
-  setSeedMode(enabled: boolean): void {
+  setSeedMode(enabled: boolean, useSam = false): void {
     this.seedModeActive = enabled;
-    this.seedLesionBtn.classList.toggle('is-active', enabled);
-    this.seedLesionBtn.setAttribute('aria-pressed', String(enabled));
-    this.seedLesionBtn.textContent = enabled ? 'Click Lesion on Slice...' : 'Seed Lesion (Click Slice)';
+    this.seedUseSam = enabled ? useSam : false;
+    this.seedLesionBtn.classList.toggle('is-active', enabled && !useSam);
+    this.seedLesionBtn.setAttribute('aria-pressed', String(enabled && !useSam));
+    this.seedLesionBtn.textContent = enabled && !useSam ? 'Click Slice...' : 'Seed Lesion';
+    this.samLesionBtn.classList.toggle('is-active', enabled && useSam);
+    this.samLesionBtn.setAttribute('aria-pressed', String(enabled && useSam));
+    this.samLesionBtn.textContent = enabled && useSam ? 'Click Slice...' : 'SlimSAM AI';
+    this.seedHintEl.textContent = useSam
+      ? 'Click inside a lesion on the Axial MPR slice to run local SlimSAM-77 (13 MB ONNX) + 3D RECIST.'
+      : 'Click inside a lesion on Axial, Coronal, or Sagittal MPR to isolate it in 3D.';
     this.seedHintEl.classList.toggle('is-hidden', !enabled);
+  }
+
+  setVlmScoutState(state: { running?: boolean; status?: string | null }): void {
+    if (state.running !== undefined) {
+      this.vlmRunBtn.disabled = state.running;
+      this.vlmRunBtn.textContent = state.running ? 'Scouting 16 slices...' : 'Scout Slices & Isolate';
+    }
+    if (state.status !== undefined) {
+      if (state.status) {
+        this.vlmStatusEl.textContent = state.status;
+        this.vlmStatusEl.classList.remove('is-hidden');
+      } else {
+        this.vlmStatusEl.textContent = '';
+        this.vlmStatusEl.classList.add('is-hidden');
+      }
+    }
   }
 
   setCaseMetadata(rows: Array<{ label: string; value: string }>, sourceCitation?: string): void {

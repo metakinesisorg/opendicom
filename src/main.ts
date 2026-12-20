@@ -6,6 +6,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 
 import { getShowcasePathologyReport } from './ai/pathologyParser';
 import { compileSemanticQuery, type SegSourceKind } from './ai/semanticCompiler';
+import type { VlmScoutConfig } from './ai/vlmSliceScout';
 import {
   BRAIN_SMART_PRESETS,
   CT_SMART_PRESETS,
@@ -759,20 +760,57 @@ async function bootstrap(): Promise<void> {
     };
   };
 
-  const handleSeedLesionAtUvw = async (seedUvw: Vec3): Promise<void> => {
+  let seedWithSamNext = false;
+  let vlmScoutRunning = false;
+  let deferredInstallPrompt: { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null = null;
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeinstallprompt', (ev) => {
+      ev.preventDefault();
+      deferredInstallPrompt = ev as unknown as typeof deferredInstallPrompt;
+    });
+    if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        void navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+      });
+    }
+  }
+
+  const handleSeedLesionAtUvw = async (seedUvw: Vec3, forceSam?: boolean, maxRadiusMm?: number): Promise<void> => {
     if (!activeCt || !atlas) return;
+    const useSam = forceSam ?? seedWithSamNext;
+    seedWithSamNext = false;
     shell.setSeedMode(false);
     mprRenderer?.setSeedMode(false);
     shell.setError(null);
-    shell.setLoading('Isolating seeded 3D lesion & measuring axial RECIST 1.1...', 30);
+    shell.setLoading(
+      useSam
+        ? 'Running local SlimSAM-77 ONNX lesion segmentation...'
+        : 'Isolating seeded 3D lesion & measuring axial RECIST 1.1...',
+      useSam ? 12 : 30,
+    );
 
     try {
-      const { segmentLesionFromSeed } = await import('./ai/seedLesionSeg');
-      const result = segmentLesionFromSeed({
-        primaryVolume: activeCt,
-        petVolume: activePet,
-        seedUvw,
-      });
+      let result: import('./ai/seedLesionSeg').SeedLesionResult;
+      if (useSam) {
+        const { segmentLesionWithSlimSam } = await import('./ai/samLesionSeg');
+        result = await segmentLesionWithSlimSam({
+          primaryVolume: activeCt,
+          petVolume: activePet,
+          seedUvw,
+          windowCenter: params.mprWindowCenter,
+          windowWidth: params.mprWindowWidth,
+          onProgress: (msg, pct) => shell.setLoading(msg, pct),
+        });
+      } else {
+        const { segmentLesionFromSeed } = await import('./ai/seedLesionSeg');
+        result = segmentLesionFromSeed({
+          primaryVolume: activeCt,
+          petVolume: activePet,
+          seedUvw,
+          maxRadiusMm,
+        });
+      }
 
       const ownerStudy = studies.find((s) => s.volumes.some((v) => v.id === activeCt?.id));
       const expertSeg = ownerStudy
@@ -781,7 +819,9 @@ async function bootstrap(): Promise<void> {
 
       if (ownerStudy) {
         ownerStudy.volumes = [
-          ...ownerStudy.volumes.filter((v) => !v.id.startsWith('seeded-lesion:')),
+          ...ownerStudy.volumes.filter(
+            (v) => !v.id.startsWith('seeded-lesion:') && !v.id.startsWith('slimsam-lesion:'),
+          ),
           result.segVolume,
         ];
       }
@@ -827,9 +867,43 @@ async function bootstrap(): Promise<void> {
       mprDirty = true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      shell.setError(`Seeded lesion isolation failed: ${msg}`);
+      shell.setError(`${useSam ? 'SlimSAM' : 'Seeded'} lesion isolation failed: ${msg}`);
     } finally {
       shell.setLoading(null);
+    }
+  };
+
+  const handleRunVlmScout = async (config: VlmScoutConfig): Promise<void> => {
+    if (vlmScoutRunning || !activeCt) return;
+    vlmScoutRunning = true;
+    shell.setError(null);
+    shell.setVlmScoutState({ running: true, status: 'Rendering 16-slice anonymized contact sheet...' });
+
+    try {
+      const { runVlmSliceScout } = await import('./ai/vlmSliceScout');
+      const scout = await runVlmSliceScout({
+        volume: activeCt,
+        windowCenter: params.mprWindowCenter,
+        windowWidth: params.mprWindowWidth,
+        config,
+      });
+
+      if (!scout.prediction.found) {
+        const msg = `No focal lesion reported: ${scout.prediction.finding}`;
+        shell.setVlmScoutState({ running: false, status: msg });
+        shell.showToast(msg, 3200);
+        return;
+      }
+
+      const statusText = `${scout.prediction.finding} · Axial ${scout.sliceIndex}/${scout.sliceCount}`;
+      shell.setVlmScoutState({ running: false, status: statusText });
+      await handleSeedLesionAtUvw(scout.seedUvw, false, Math.max(25, scout.prediction.radiusMm * 1.4));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      shell.setVlmScoutState({ running: false, status: msg });
+      shell.setError(msg);
+    } finally {
+      vlmScoutRunning = false;
     }
   };
 
@@ -1180,10 +1254,30 @@ async function bootstrap(): Promise<void> {
     onRunAutoAnatomy: (mode) => {
       void handleRunAutoAnatomy(mode);
     },
-    onToggleSeedMode: (enabled) => {
+    onToggleSeedMode: (enabled, useSam = false) => {
+      seedWithSamNext = enabled && useSam;
       mprRenderer?.setSeedMode(enabled);
       if (enabled) {
-        shell.showToast('Click directly inside a lesion on any 2D MPR slice');
+        shell.showToast(
+          useSam
+            ? 'Click inside a lesion on the Axial slice for local SlimSAM-77 AI'
+            : 'Click directly inside a lesion on any 2D MPR slice',
+        );
+      }
+    },
+    onRunVlmScout: (config) => {
+      void handleRunVlmScout(config);
+    },
+    onInstallOfflineApp: () => {
+      if (deferredInstallPrompt) {
+        void deferredInstallPrompt.prompt().then(() => {
+          deferredInstallPrompt = null;
+        });
+      } else {
+        shell.showToast(
+          'Offline PWA ready: use browser Install / Add to Dock, or run "pnpm run build:portable" for a USB folder',
+          4200,
+        );
       }
     },
     onRunPathologyIsolation: (reportText) => {

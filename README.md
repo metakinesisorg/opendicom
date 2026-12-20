@@ -24,11 +24,18 @@ Live demo: [metakinesis.org/dicom](https://metakinesis.org/dicom)
 - Edge-preserving cubic Z-interpolation for thick-slice (`3-5 mm`) CT scans.
 - 1-click seeded 3D lesion isolation (`<60 ms` edge-preserving CT/MRI region-grow or 41% local SUVmax PERCIST) with true axial convex-hull **RECIST 1.1** longest and perpendicular short-axis calipers, calibrated physical `mm` scale bars, and per-segment volumetrics (`mL`, `mm`, `HU`, `SUVmax`, `TLG`).
 
-### Client-Side Segmentation
+### Client-Side Segmentation & Opt-In AI Scout
+- **SlimSAM-77 (`13.15 MB` Quantized ONNX):** Local foundation-model 1-click lesion segmentation on any CT, MRI, or PET slice with 3D propagation and Axial RECIST 1.1 calipers (cached locally via Cache API).
 - **MeshNet-18 (`shader-f16` WebGPU):** 18-structure 3D T1 brain parcellation in ~1.4-2.5 s locally (`332 KB` weights tracked in Git).
 - **TotalSegmentator v2 3mm (WebGPU ONNX):** 117-organ CT segmentation cached locally in the Cache API.
 - **Fast CT Mask:** Heuristic 7-compartment CT anatomy mask with table stripping.
 - **Lazy 3D Hessian & Tissue Wand:** Multiscale Frangi vesselness, sheetness, blobness, and 8-D prototype matching allocated only on first use.
+- **Opt-In BYOK AI Slice Scout (`Analysis -> AI Slice Scout`):** Off by default. Connects to **Local Ollama** (`medgemma`, `llama3.2-vision`, 100% offline), **LM Studio**, or a user's own **NVIDIA NIM** token (`integrate.api.nvidia.com`) using an anonymized 16-slice axial contact sheet to jump straight to candidate lesions and trigger 3D isolation.
+
+### Offline Desktop App & Personal Records
+- **Installable Offline PWA:** Click `··· -> Install offline app` (or browser Install / Add to Dock) to cache the app shell, WASM codecs, and MeshNet-18 weights for airplane-mode use.
+- **Native Desktop App (Tauri v2):** `src-tauri/` + `.github/workflows/release-desktop.yml` builds lightweight (`~10 MB`) macOS `.dmg`, Windows `.msi`/`.exe`, and Linux `.AppImage` binaries with a native CORS-free relay for local Ollama and NVIDIA NIM endpoints.
+- **Portable Offline Folder:** Run `pnpm run build:portable` to generate a self-contained `release/kinesis-dicom-portable/` folder (double-click launcher for macOS/Windows/Linux) to store alongside personal DICOM CDs or encrypted medical records.
 
 ### Lightweight Footprint & Privacy
 - ~`115 KB` gzip initial load (HTML + CSS + full WebGPU path tracer + MPR + RECIST; self-hosted Latin fonts, build-time minified WGSL, lazy-loaded codecs and AI modules).

@@ -14,6 +14,11 @@ Kinesis DICOM is released under the MIT License (`LICENSE`). It bundles or fetch
    - Citation: Fedorov, A., Damaraju, E., Calhoun, V., & Plis, S. (2017). *Almost Instant Brain Atlas Segmentation for Large-Scale Studies*. arXiv:1711.00457; Masoud, M., et al. (2023). *Brainchop: In-Browser MRI Volumetric Segmentation*.
    - Distribution: Tracked lightweight safetensors weights (`public/models/meshnet18.safetensors`, 332 KB).
 
+3. **SlimSAM-77 Uniform (Quantized Interactive Lesion Segmentation)**
+   - License: Apache License 2.0
+   - Citation: Chen, Z., Fang, G., Ma, X., & Wang, X. (2023). *0.1% Data Makes Segment Anything Slim*. arXiv:2312.05284 (ONNX quantization via Xenova/slimsam-77-uniform).
+   - Distribution: Fetched out-of-band via `pnpm run fetch-assets` (`public/models/slimsam_encoder_q8.onnx` 8.5 MB, `public/models/slimsam_decoder_q8.onnx` 4.7 MB).
+
 ## Open-Access Clinical DICOM Datasets (Fetched via `pnpm run fetch-assets` or Live DICOMweb)
 
 1. **NSCLC-Radiomics (`LUNG1-048`, `LUNG1-001`)**

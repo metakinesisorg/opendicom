@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Kinesis DICOM",
+  "version": "0.2.0",
+  "identifier": "org.metakinesis.kinesis-dicom",
+  "build": {
+    "beforeDevCommand": "pnpm run dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "pnpm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Kinesis DICOM",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 900,
+        "minHeight": 640,
+        "resizable": true,
+        "backgroundColor": "#06070a"
+      }
+    ],
+    "security": {
+      "headers": {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "credentialless"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Medical",
+    "shortDescription": "Offline WebGPU 3D volumetric DICOM viewer",
+    "longDescription": "Lightweight WebGPU 3D volumetric DICOM path tracer, linked 3-axis MPR workstation, and local segmentation suite for personal medical records and research."
+  }
+}

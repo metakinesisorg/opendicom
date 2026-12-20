@@ -30,7 +30,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "fetch-assets": "node scripts/fetch-assets.mjs"
+    "fetch-assets": "node scripts/fetch-assets.mjs",
+    "build:portable": "pnpm run build && node scripts/build-portable.mjs"
   },
   "dependencies": {
     "@cornerstonejs/codec-charls": "^1.2.4",

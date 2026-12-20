@@ -1,0 +1,19 @@
+{
+  "name": "Kinesis DICOM",
+  "short_name": "Kinesis",
+  "description": "Offline-capable WebGPU 3D volumetric DICOM viewer, linked MPR workstation, and local segmentation suite.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#06070a",
+  "theme_color": "#06070a",
+  "categories": ["medical", "utilities"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

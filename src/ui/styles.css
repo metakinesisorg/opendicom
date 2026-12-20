@@ -2849,6 +2849,21 @@ input[type='range']:disabled {
   line-height: 1.4;
 }
 
+.vlm-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.vlm-confirm input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
 .lesion-readout {
   margin-top: 8px;
   font-family: var(--font-mono);

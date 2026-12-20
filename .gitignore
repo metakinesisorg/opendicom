@@ -1,12 +1,14 @@
 # Dependencies & build output
 node_modules/
 dist/
+release/
+src-tauri/target/
 .vite/
 coverage/
 
 # Large binary models & clinical sample archives (fetched via `pnpm run fetch-assets`)
 public/samples/*.zip
-public/models/totalseg_3mm_webgpu.onnx
+public/models/*.onnx
 
 # Local environment & editor files
 .env

@@ -19,6 +19,24 @@
       "license": "Apache-2.0",
       "source": "TotalSegmentator v2 (3mm fast 117-organ CT segmentation, Wasserthal et al.)",
       "trackedInGit": false
+    },
+    {
+      "id": "slimsam-encoder-q8",
+      "path": "models/slimsam_encoder_q8.onnx",
+      "bytes": 8882165,
+      "sha256": "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971",
+      "license": "Apache-2.0",
+      "source": "SlimSAM-77 Uniform Quantized Vision Encoder (Xenova / Chen et al., 8.5 MB)",
+      "trackedInGit": false
+    },
+    {
+      "id": "slimsam-decoder-q8",
+      "path": "models/slimsam_decoder_q8.onnx",
+      "bytes": 4903810,
+      "sha256": "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2",
+      "license": "Apache-2.0",
+      "source": "SlimSAM-77 Uniform Quantized Prompt Encoder & Mask Decoder (Xenova / Chen et al., 4.7 MB)",
+      "trackedInGit": false
     }
   ],
   "samples": [
