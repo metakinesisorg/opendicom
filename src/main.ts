@@ -1,9 +1,8 @@
-import '@fontsource/inter/300.css';
-import '@fontsource/inter/400.css';
-import '@fontsource/inter/500.css';
-import '@fontsource/inter/600.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-500.css';
+import '@fontsource/inter/latin-600.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-500.css';
 
 import { getShowcasePathologyReport } from './ai/pathologyParser';
 import { compileSemanticQuery, type SegSourceKind } from './ai/semanticCompiler';
@@ -43,7 +42,6 @@ import { BrickAtlasGPU } from './gpu/brickAtlas';
 import { initWebGPU, type WebGPUContext } from './gpu/webgpuContext';
 import type { IngestProgress } from './ingest/dicomParser';
 import { recomputePetVolumeSuv } from './ingest/petSuv';
-import { generateThoracicOncologyPhantom } from './ingest/syntheticPhantom';
 import { MprRenderer } from './render/mprRenderer';
 import { PathTraceRenderer, type CameraViewPreset } from './render/pathTraceRenderer';
 import {
@@ -181,6 +179,9 @@ async function bootstrap(): Promise<void> {
 
   const handleWandSample = (uvw: Vec3, isNegative: boolean): void => {
     if (!atlas) return;
+    if (atlas.ensureHessianComputed()) {
+      ptRenderer?.refreshAtlasBindings();
+    }
     const { featA, featB } = atlas.sampleFeatureAtUvw(uvw);
     params = {
       ...params,
@@ -468,6 +469,7 @@ async function bootstrap(): Promise<void> {
       if (sourceId === 'phantom') {
         shell.setLoading('Synthesizing thoracic oncology PET-CT phantom...', 35);
         await new Promise((r) => setTimeout(r, 10));
+        const { generateThoracicOncologyPhantom } = await import('./ingest/syntheticPhantom');
         const phantom = generateThoracicOncologyPhantom();
         activeShowcaseId = 'phantom';
         addAndActivateStudy(phantom, 'ct-cinematic-thorax', 'none');

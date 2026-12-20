@@ -96,7 +96,7 @@ export function getPerformanceProfile(maxStorageBufferBindingSize?: number): Per
     shadowCacheDim: 64,
     maxDpr: 2.0,
     maxCanvasDim: 2048,
-    maxConvergedSamples: 512,
+    maxConvergedSamples: 160, // Cinema-grade convergence with STBN + SVGF, then drops GPU to 0% idle power 3.2x sooner
     settledMaxBounces: 3,
     interactiveMaxBounces: 1, // 2x faster orbit even on desktop/laptops, snapping to 3 bounces on settle!
     initialInteractiveScale: 0.62,

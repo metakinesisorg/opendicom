@@ -35,6 +35,7 @@ import { getPerformanceProfile, type PerformanceProfile } from '../gpu/mobilePro
 import type { WebGPUContext } from '../gpu/webgpuContext';
 import pathTraceShaderSource from '../shaders/pathtrace.wgsl?raw';
 import svgfShaderSource from '../shaders/svgf.wgsl?raw';
+import svgfF16ShaderSource from '../shaders/svgf_f16.wgsl?raw';
 
 const PATHTRACE_UNIFORM_BYTES = 816; // 204 x 32-bit words, 16-byte aligned
 const SVGF_UNIFORM_BYTES = 48; // 12 x 32-bit words, 16-byte aligned
@@ -450,11 +451,17 @@ export class PathTraceRenderer {
     // Pre-warm the exact specialized pipeline for initial params
     this.getActivePtPipeline();
 
-    // 2. SVGF Denoiser Compute Pipeline & Tonemap Render Pipeline
+    // 2. SVGF Denoiser Compute Pipeline (native shader-f16 fast path when supported) & Tonemap Render Pipeline
     const svgfModule = this.device.createShaderModule({
       label: 'Kinesis SVGF & Tonemap WGSL Module',
       code: svgfShaderSource,
     });
+    const svgfComputeModule = this.ctx.supportsF16
+      ? this.device.createShaderModule({
+          label: 'Kinesis SVGF FP16 Compute WGSL Module',
+          code: svgfF16ShaderSource,
+        })
+      : svgfModule;
 
     this.svgfBgl = this.device.createBindGroupLayout({
       label: 'SVGF Atrous BGL',
@@ -472,10 +479,10 @@ export class PathTraceRenderer {
     });
 
     this.svgfPipeline = this.device.createComputePipeline({
-      label: 'Kinesis SVGF Atrous Pipeline',
+      label: this.ctx.supportsF16 ? 'Kinesis SVGF Atrous Pipeline (f16)' : 'Kinesis SVGF Atrous Pipeline (f32)',
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.svgfBgl] }),
       compute: {
-        module: svgfModule,
+        module: svgfComputeModule,
         entryPoint: 'atrousMain',
       },
     });
@@ -796,6 +803,17 @@ export class PathTraceRenderer {
       merged.denoiserEnabled !== prev.denoiserEnabled;
 
     this.params = merged;
+
+    // Lazily trigger 3D Hessian compute only when Tissue Wand or Geometry spectra are actually activated
+    const needsHessian =
+      merged.wand.enabled ||
+      merged.geometryBoost.vesselness > 0.01 ||
+      merged.geometryBoost.sheetness > 0.01 ||
+      merged.geometryBoost.blobness > 0.01 ||
+      merged.geometryBoost.edgeGlass > 0.01;
+    if (needsHessian && this.atlas.ensureHessianComputed()) {
+      this.rebuildAtlasBindings();
+    }
 
     if (segPaletteChanged) {
       this.atlas.updateSegPalette(
