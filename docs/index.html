@@ -3,26 +3,22 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Kinesis DICOM (opendicom) | Local-First WebGPU 3D DICOM Viewer</title>
-  <meta name="description" content="Lightweight, local-first WebGPU 3D volumetric DICOM path tracer, linked 3-axis MPR workstation, and on-device segmentation suite for CT, MRI, and PET. AGPL-3.0 open source by Metakinesis." />
+  <title>Kinesis DICOM (opendicom)</title>
+  <meta name="description" content="A lightweight WebGPU 3D DICOM viewer, 3-axis MPR workstation, and local segmentation tool for CT, MRI, and PET. GNU AGPL-3.0 by Metakinesis." />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #09060d;
-      --bg-elev: #110b17;
-      --bg-card: rgba(23, 15, 31, 0.78);
-      --ink: #f7f2f8;
-      --ink-soft: rgba(238, 226, 241, 0.76);
-      --ink-muted: rgba(216, 198, 222, 0.52);
+      --bg: #0b0810;
+      --surface: #130e1a;
+      --ink: #f4eef6;
+      --ink-soft: rgba(235, 224, 239, 0.78);
+      --ink-muted: rgba(212, 194, 219, 0.54);
       --line: rgba(216, 180, 226, 0.14);
-      --line-strong: rgba(216, 180, 226, 0.28);
+      --line-strong: rgba(216, 180, 226, 0.26);
       --mauve: #d8b4e2;
-      --mauve-mid: #a973a5;
-      --mauve-deep: #6b3b68;
-      --mauve-glow: rgba(188, 126, 186, 0.24);
       --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -35,41 +31,34 @@
       margin: 0;
       min-height: 100vh;
       background:
-        radial-gradient(72% 42% at 50% 0%, rgba(154, 96, 154, 0.26) 0%, rgba(56, 28, 66, 0.12) 42%, rgba(9, 6, 13, 0) 74%),
-        radial-gradient(40% 30% at 88% 12%, rgba(196, 136, 178, 0.14) 0%, rgba(9, 6, 13, 0) 68%),
+        radial-gradient(64% 30% at 80% 0%, rgba(154, 96, 154, 0.16) 0%, rgba(11, 8, 16, 0) 70%),
         var(--bg);
       color: var(--ink);
       font-family: var(--font-sans);
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
-      line-height: 1.6;
+      line-height: 1.65;
     }
 
     a { color: inherit; }
 
     .container {
-      max-width: 1080px;
+      max-width: 880px;
       margin: 0 auto;
       padding: 0 28px;
       width: 100%;
     }
 
-    /* ---- Sticky Topbar ---- */
-    .topbar-wrap {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      padding: 16px 0;
-      background: linear-gradient(180deg, rgba(9, 6, 13, 0.90) 0%, rgba(9, 6, 13, 0.65) 75%, rgba(9, 6, 13, 0) 100%);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+    /* ---- Header ---- */
+    header {
+      padding: 24px 0 8px;
     }
 
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 12px;
     }
 
     .brand {
@@ -77,533 +66,321 @@
       align-items: center;
       gap: 10px;
       text-decoration: none;
-      padding: 5px 14px 5px 6px;
-      border-radius: 999px;
-      background: rgba(20, 12, 28, 0.78);
-      border: 1px solid var(--line);
       flex-shrink: 0;
-      transition: border-color 0.18s ease;
-    }
-
-    .brand:hover {
-      border-color: var(--line-strong);
     }
 
     .mk-mark {
       width: 28px;
       height: 28px;
-      border-radius: 999px;
+      border-radius: 8px;
       display: grid;
       place-items: center;
-      border: 1px solid rgba(216, 180, 226, 0.34);
-      background: radial-gradient(circle at 30% 25%, rgba(216, 180, 226, 0.28), rgba(16, 9, 24, 0.92));
+      border: 1px solid var(--line-strong);
+      background: linear-gradient(135deg, rgba(160, 102, 156, 0.35), rgba(20, 12, 28, 0.95));
     }
 
-    .brand-title {
+    .brand-name {
       font-family: var(--font-mono);
-      font-size: 0.84rem;
+      font-size: 0.86rem;
       font-weight: 500;
       color: var(--ink);
-      letter-spacing: -0.01em;
     }
 
-    .nav-group {
+    nav {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 4px;
-      border-radius: 999px;
-      background: rgba(20, 12, 28, 0.72);
-      border: 1px solid var(--line);
+      gap: 18px;
+      font-size: 0.85rem;
+      color: var(--ink-soft);
     }
 
-    .nav-group a {
+    nav a {
       text-decoration: none;
-      font-size: 0.82rem;
-      color: var(--ink-soft);
-      padding: 6px 13px;
-      border-radius: 999px;
-      transition: background 0.16s ease, color 0.16s ease;
       white-space: nowrap;
     }
 
-    .nav-group a:hover {
-      background: rgba(216, 180, 226, 0.12);
+    nav a:hover {
       color: #ffffff;
     }
 
-    .nav-cta {
-      background: #ffffff !important;
-      color: #140c1c !important;
+    .nav-demo {
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #120a18 !important;
       font-weight: 500;
     }
 
-    .nav-cta:hover {
-      background: var(--mauve) !important;
-      color: #120918 !important;
+    .nav-demo:hover {
+      background: var(--mauve);
     }
 
-    /* ---- Hero ---- */
-    .hero {
-      padding: 58px 0 36px;
-      text-align: center;
+    /* ---- Main ---- */
+    main {
+      padding: 52px 0 84px;
     }
 
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 5px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: rgba(24, 15, 34, 0.65);
+    .meta-line {
+      margin: 0 0 12px;
       font-family: var(--font-mono);
-      font-size: 0.73rem;
-      color: var(--mauve);
-      letter-spacing: 0.03em;
-      margin-bottom: 22px;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
     }
 
-    .hero h1 {
-      margin: 0 auto;
-      max-width: 780px;
+    .meta-line a {
+      color: var(--mauve);
+      text-decoration: none;
+    }
+
+    .meta-line a:hover {
+      text-decoration: underline;
+    }
+
+    h1 {
+      margin: 0;
       font-family: var(--font-serif);
       font-weight: 400;
-      font-size: clamp(2.55rem, 5.6vw, 4.35rem);
-      line-height: 1.05;
-      letter-spacing: -0.025em;
+      font-size: clamp(2.2rem, 4.6vw, 3.25rem);
+      line-height: 1.08;
+      letter-spacing: -0.02em;
       color: #ffffff;
     }
 
-    .hero h1 em {
-      font-style: italic;
-      color: var(--mauve);
-    }
-
-    .hero-sub {
-      margin: 20px auto 0;
-      max-width: 630px;
-      font-size: clamp(0.98rem, 1.45vw, 1.12rem);
-      font-weight: 300;
-      line-height: 1.6;
+    .lead {
+      margin: 16px 0 0;
+      max-width: 640px;
+      font-size: 1.04rem;
+      line-height: 1.62;
       color: var(--ink-soft);
     }
 
-    .hero-actions {
-      margin-top: 30px;
+    .actions {
+      margin-top: 24px;
       display: flex;
       align-items: center;
-      justify-content: center;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 10px;
     }
 
     .btn-primary {
       display: inline-flex;
       align-items: center;
-      gap: 12px;
-      padding: 6px 6px 6px 22px;
+      gap: 8px;
+      padding: 11px 22px;
       border-radius: 999px;
       background: #ffffff;
-      color: #140b1b;
-      text-decoration: none;
-      font-size: 0.92rem;
-      font-weight: 500;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-      transition: transform 0.18s ease, box-shadow 0.18s ease;
-    }
-
-    .btn-primary:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 18px 44px rgba(170, 114, 168, 0.28);
-    }
-
-    .btn-circle {
-      width: 36px;
-      height: 36px;
-      border-radius: 999px;
-      display: grid;
-      place-items: center;
-      background: linear-gradient(135deg, #ab6ca6, #643462);
-      color: #ffffff;
-      transition: transform 0.18s ease;
-    }
-
-    .btn-primary:hover .btn-circle {
-      transform: translateX(2px);
-    }
-
-    .btn-ghost {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 13px 20px;
-      border-radius: 999px;
-      border: 1px solid var(--line-strong);
-      background: rgba(20, 13, 28, 0.72);
-      color: var(--ink);
+      color: #120a18;
       text-decoration: none;
       font-size: 0.88rem;
       font-weight: 500;
-      transition: border-color 0.18s ease, background 0.18s ease;
-    }
-
-    .btn-ghost:hover {
-      border-color: var(--mauve);
-      background: rgba(40, 24, 52, 0.82);
-    }
-
-    /* ---- Preview Frame ---- */
-    .preview-shell {
-      margin-top: 44px;
-      border-radius: 24px;
-      padding: 14px;
-      background:
-        radial-gradient(60% 44% at 50% 0%, rgba(216, 180, 226, 0.22) 0%, rgba(16, 10, 24, 0) 68%),
-        linear-gradient(180deg, rgba(28, 18, 39, 0.92) 0%, rgba(12, 8, 17, 0.98) 100%);
-      border: 1px solid var(--line-strong);
-      box-shadow: 0 36px 80px -32px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 240, 255, 0.16);
-    }
-
-    .preview-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 4px 10px 12px;
-      font-family: var(--font-mono);
-      font-size: 0.73rem;
-      color: var(--ink-soft);
-    }
-
-    .preview-meta {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .dots {
-      display: inline-flex;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-
-    .dots span {
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background: rgba(216, 180, 226, 0.24);
-    }
-
-    .preview-caption {
-      overflow: hidden;
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .preview-open {
-      color: var(--mauve);
+    .btn-primary:hover {
+      background: var(--mauve);
+    }
+
+    .btn-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
       text-decoration: none;
-      padding: 4px 11px;
-      border-radius: 999px;
-      border: 1px solid var(--line-strong);
-      background: rgba(216, 180, 226, 0.08);
+      font-size: 0.86rem;
+      font-weight: 500;
       white-space: nowrap;
-      flex-shrink: 0;
     }
 
-    .preview-open:hover {
-      background: rgba(216, 180, 226, 0.18);
+    .btn-link:hover {
+      border-color: var(--mauve);
+      color: var(--mauve);
     }
 
-    .preview-img-link {
+    /* ---- Screenshot ---- */
+    .preview {
+      margin: 40px 0 0;
+    }
+
+    .preview a {
       display: block;
       border-radius: 14px;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--line-strong);
       background: #06070a;
+      box-shadow: 0 28px 64px -32px rgba(0, 0, 0, 0.85);
     }
 
-    .preview-img-link img {
+    .preview img {
       display: block;
       width: 100%;
       height: auto;
-      transition: transform 0.35s ease;
     }
 
-    .preview-img-link:hover img {
-      transform: scale(1.008);
-    }
-
-    /* ---- Metrics Strip ---- */
-    .metrics {
-      margin-top: 20px;
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .metric {
-      padding: 18px 20px;
-      border-radius: 16px;
-      background: var(--bg-card);
-      border: 1px solid var(--line);
-      text-align: left;
-    }
-
-    .metric-val {
-      margin: 0 0 3px;
-      font-family: var(--font-mono);
-      font-size: 1.08rem;
-      font-weight: 500;
-      color: #ffffff;
-    }
-
-    .metric-label {
-      margin: 0;
+    .preview figcaption {
+      margin-top: 10px;
       font-size: 0.8rem;
       color: var(--ink-muted);
     }
 
     /* ---- Sections ---- */
-    .section {
-      padding: 72px 0 0;
+    .block {
+      margin-top: 52px;
+      padding-top: 40px;
+      border-top: 1px solid var(--line);
     }
 
-    .section-head {
-      margin-bottom: 26px;
-    }
-
-    .section-kicker {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--mauve);
-      margin: 0 0 10px;
-    }
-
-    .section-title {
-      margin: 0;
+    h2 {
+      margin: 0 0 18px;
       font-family: var(--font-serif);
       font-weight: 400;
-      font-size: clamp(1.7rem, 3vw, 2.35rem);
-      line-height: 1.18;
-      letter-spacing: -0.018em;
-      color: #ffffff;
-    }
-
-    /* ---- Pipeline Strip ---- */
-    .pipeline {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    .pipe-step {
-      padding: 16px 14px;
-      border-radius: 14px;
-      background: var(--bg-card);
-      border: 1px solid var(--line);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .pipe-num {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      color: var(--mauve-mid);
-    }
-
-    .pipe-title {
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: var(--ink);
-      line-height: 1.3;
-    }
-
-    .pipe-sub {
-      font-size: 0.75rem;
-      color: var(--ink-muted);
-      line-height: 1.45;
-    }
-
-    /* ---- Engine Grid ---- */
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-    }
-
-    .card {
-      padding: 26px 28px;
-      border-radius: 20px;
-      background: var(--bg-card);
-      border: 1px solid var(--line);
-      transition: border-color 0.2s ease;
-    }
-
-    .card:hover {
-      border-color: var(--line-strong);
-    }
-
-    .card-tag {
-      display: inline-block;
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      color: var(--mauve);
-      letter-spacing: 0.06em;
-      margin-bottom: 10px;
-    }
-
-    .card h3 {
-      margin: 0 0 12px;
-      font-size: 1.06rem;
-      font-weight: 600;
+      font-size: 1.5rem;
+      line-height: 1.25;
       letter-spacing: -0.015em;
       color: #ffffff;
     }
 
-    .card ul {
-      margin: 0;
-      padding-left: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      font-size: 0.89rem;
-      line-height: 1.58;
+    .prose {
+      max-width: 680px;
+    }
+
+    .prose p {
+      margin: 0 0 14px;
+      font-size: 0.96rem;
+      line-height: 1.7;
       color: var(--ink-soft);
     }
 
-    .card code {
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      color: var(--mauve);
-      background: rgba(216, 180, 226, 0.10);
-      padding: 1px 6px;
-      border-radius: 5px;
+    .prose p:last-child {
+      margin-bottom: 0;
     }
 
-    /* ---- Sample Cards ---- */
-    .samples-grid {
+    /* ---- Clean Spec List ---- */
+    .spec-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px 40px;
     }
 
-    .sample-card {
-      padding: 20px 22px;
-      border-radius: 18px;
-      background: var(--bg-card);
-      border: 1px solid var(--line);
-      text-decoration: none;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 14px;
-      transition: border-color 0.18s ease, transform 0.18s ease, background 0.18s ease;
+    .spec-list li {
+      min-width: 0;
     }
 
-    .sample-card:hover {
-      border-color: var(--mauve-mid);
-      background: rgba(34, 21, 46, 0.86);
-      transform: translateY(-2px);
-    }
-
-    .sample-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .sample-pill {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: rgba(216, 180, 226, 0.12);
-      color: var(--mauve);
-    }
-
-    .sample-arrow {
-      font-family: var(--font-mono);
-      font-size: 0.76rem;
-      color: var(--ink-muted);
-    }
-
-    .sample-card:hover .sample-arrow {
-      color: var(--mauve);
-    }
-
-    .sample-card h3 {
+    .spec-list h3 {
       margin: 0 0 6px;
-      font-size: 0.96rem;
+      font-size: 0.94rem;
       font-weight: 600;
       color: #ffffff;
     }
 
-    .sample-card p {
+    .spec-list p {
       margin: 0;
-      font-size: 0.84rem;
-      line-height: 1.5;
+      font-size: 0.9rem;
+      line-height: 1.62;
       color: var(--ink-soft);
     }
 
-    .sample-src {
+    .spec-list code,
+    .prose code {
+      font-family: var(--font-mono);
+      font-size: 0.82em;
+      color: var(--mauve);
+      background: rgba(216, 180, 226, 0.10);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    /* ---- Hairline Table ---- */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      text-align: left;
+    }
+
+    th {
+      padding: 0 14px 10px 0;
       font-family: var(--font-mono);
       font-size: 0.72rem;
+      font-weight: 500;
       color: var(--ink-muted);
+      border-bottom: 1px solid var(--line-strong);
+      white-space: nowrap;
     }
 
-    /* ---- Desktop & Quickstart ---- */
-    .install-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-      gap: 16px;
+    td {
+      padding: 12px 14px 12px 0;
+      border-bottom: 1px solid var(--line);
+      color: var(--ink-soft);
+      vertical-align: top;
     }
 
-    .install-grid > * {
-      min-width: 0;
+    td:last-child, th:last-child {
+      padding-right: 0;
+      text-align: right;
     }
 
-    .code-panel {
-      min-width: 0;
-      max-width: 100%;
-      border-radius: 20px;
-      background: #0d0813;
-      border: 1px solid var(--line-strong);
-      padding: 22px 24px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 16px;
+    .study-name {
+      color: #ffffff;
+      font-weight: 500;
+      white-space: nowrap;
     }
 
-    .code-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+    .study-mod {
       font-family: var(--font-mono);
-      font-size: 0.73rem;
+      font-size: 0.78rem;
       color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .study-open {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--mauve);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .study-open:hover {
+      text-decoration: underline;
+    }
+
+    /* ---- Code & Downloads ---- */
+    .code-wrap {
+      position: relative;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 18px 20px;
+      max-width: 100%;
+      overflow: hidden;
     }
 
     .copy-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
       font-family: var(--font-mono);
       font-size: 0.72rem;
-      color: var(--mauve);
-      background: rgba(216, 180, 226, 0.10);
+      color: var(--ink-soft);
+      background: rgba(255, 255, 255, 0.06);
       border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      padding: 4px 11px;
+      border-radius: 6px;
+      padding: 4px 9px;
       cursor: pointer;
     }
 
     .copy-btn:hover {
-      background: rgba(216, 180, 226, 0.20);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
     }
 
     pre {
@@ -612,79 +389,45 @@
       overflow-x: auto;
       font-family: var(--font-mono);
       font-size: 0.82rem;
-      line-height: 1.68;
-      color: #f6eff8;
+      line-height: 1.65;
+      color: #f3eaf5;
+      padding-right: 54px;
     }
 
-    pre .c { color: rgba(216, 180, 226, 0.52); }
+    pre .c {
+      color: rgba(224, 204, 230, 0.44);
+    }
 
-    .dl-panel {
-      border-radius: 20px;
-      background:
-        radial-gradient(80% 90% at 100% 0%, rgba(180, 118, 178, 0.20) 0%, rgba(18, 11, 24, 0) 70%),
-        var(--bg-card);
-      border: 1px solid var(--line);
-      padding: 24px 26px;
+    .downloads {
+      margin-top: 20px;
       display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    .dl-panel h3 {
-      margin: 0 0 6px;
-      font-size: 1rem;
-      font-weight: 600;
-      color: #ffffff;
-    }
-
-    .dl-panel p {
-      margin: 0;
+      flex-wrap: wrap;
+      gap: 10px 22px;
       font-size: 0.86rem;
       color: var(--ink-soft);
-      line-height: 1.56;
     }
 
-    .dl-list {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-    }
-
-    .dl-item {
-      padding: 10px 12px;
-      border-radius: 12px;
-      border: 1px solid var(--line);
-      background: rgba(12, 8, 17, 0.7);
-      text-decoration: none;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      transition: border-color 0.16s ease, background 0.16s ease;
-    }
-
-    .dl-item:hover {
-      border-color: var(--mauve);
-      background: rgba(34, 21, 46, 0.8);
-    }
-
-    .dl-os {
-      font-size: 0.82rem;
-      font-weight: 500;
-      color: #ffffff;
-    }
-
-    .dl-ext {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
+    .downloads a {
       color: var(--mauve);
+      text-decoration: none;
+      border-bottom: 1px solid var(--line-strong);
+      padding-bottom: 1px;
+    }
+
+    .downloads a:hover {
+      border-color: var(--mauve);
+    }
+
+    .small-note {
+      margin: 12px 0 0;
+      font-size: 0.82rem;
+      color: var(--ink-muted);
     }
 
     /* ---- Footer ---- */
     footer {
-      margin-top: 84px;
       border-top: 1px solid var(--line);
-      padding: 34px 0 48px;
+      padding: 32px 0 48px;
     }
 
     .footer-inner {
@@ -692,16 +435,15 @@
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 18px;
+      gap: 16px;
+      font-size: 0.85rem;
+      color: var(--ink-soft);
     }
 
     .footer-links {
       display: flex;
-      align-items: center;
       flex-wrap: wrap;
-      gap: 22px;
-      font-size: 0.85rem;
-      color: var(--ink-soft);
+      gap: 20px;
     }
 
     .footer-links a {
@@ -714,370 +456,181 @@
 
     .footer-note {
       margin: 18px 0 0;
-      font-size: 0.77rem;
+      font-size: 0.78rem;
       color: var(--ink-muted);
-      max-width: 760px;
-    }
-
-    @media (max-width: 900px) {
-      .pipeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .samples-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 760px) {
       .container { padding: 0 20px; }
+      header { padding: 16px 0 8px; }
       .nav-hide-mobile { display: none; }
-      .brand { padding: 4px 11px 4px 5px; gap: 7px; }
-      .mk-mark { width: 24px; height: 24px; }
-      .brand-title { font-size: 0.78rem; }
-      .nav-group { padding: 3px; gap: 2px; }
-      .nav-group a { font-size: 0.76rem; padding: 5px 10px; }
-      .hero { padding: 36px 0 24px; }
-      .preview-shell { padding: 10px; border-radius: 18px; margin-top: 30px; }
-      .dots { display: none; }
-      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-2 { grid-template-columns: minmax(0, 1fr); }
-      .samples-grid { grid-template-columns: minmax(0, 1fr); }
-      .install-grid { grid-template-columns: minmax(0, 1fr); }
-      .section { padding: 52px 0 0; }
+      nav { gap: 12px; font-size: 0.8rem; }
+      .nav-demo { padding: 5px 12px; }
+      main { padding: 34px 0 64px; }
+      .spec-list { grid-template-columns: 1fr; gap: 22px; }
+      .block { margin-top: 40px; padding-top: 32px; }
     }
   </style>
 </head>
 <body>
-  <header class="topbar-wrap">
+  <header>
     <div class="container">
       <div class="topbar">
         <a class="brand" href="https://metakinesis.org/kinesis">
-          <span class="mk-mark" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 64 64" fill="none">
-              <path d="M10 45V19H13.5L23.5 36.2L33.5 19H37V45H34V24.6L25 40.2H22L13 24.6V45H10Z" fill="#FAF6FA"/>
-              <path d="M41.2 45V19H44.4V31.3L54.6 19H58.6L48.4 31.1L59.2 45H55.2L46.1 33.2L44.4 35.1V45H41.2Z" fill="#EBD0E8"/>
-            </svg>
-          </span>
-          <span class="brand-title">opendicom</span>
-        </a>
-
-        <nav class="nav-group" aria-label="Primary">
-          <a class="nav-hide-mobile" href="#engine">Engine</a>
-          <a class="nav-hide-mobile" href="#samples">Samples</a>
-          <a class="nav-hide-mobile" href="#install">Desktop</a>
-          <a class="nav-hide-mobile" href="https://metakinesis.org/kinesis">Metakinesis</a>
-          <a href="https://github.com/metakinesisorg/opendicom" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a class="nav-cta" href="https://metakinesis.org/dicom/">Live Demo</a>
-        </nav>
-      </div>
-    </div>
-  </header>
-
-  <main>
-    <section class="hero">
-      <div class="container">
-        <div class="eyebrow">AGPL-3.0 · WebGPU · Local Only</div>
-        <h1>3D medical imaging,<br /><em>entirely on your device.</em></h1>
-        <p class="hero-sub">
-          Kinesis DICOM is a ~119 KB WebGPU volumetric path tracer, linked 3-axis MPR workstation, and local segmentation suite for CT, MRI, and PET. Open personal DICOM folders with zero server upload.
-        </p>
-
-        <div class="hero-actions">
-          <a class="btn-primary" href="https://metakinesis.org/dicom/">
-            <span>Open Live Demo</span>
-            <span class="btn-circle" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
-                <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </span>
-          </a>
-          <a class="btn-ghost" href="https://github.com/metakinesisorg/opendicom/releases" target="_blank" rel="noopener noreferrer">
-            <span>Desktop v0.2.0</span>
-          </a>
-          <a class="btn-ghost" href="https://github.com/metakinesisorg/opendicom" target="_blank" rel="noopener noreferrer">
-            <span>View Source</span>
-          </a>
-        </div>
-
-        <figure class="preview-shell" style="margin-left:0;margin-right:0;margin-bottom:0;">
-          <div class="preview-bar">
-            <span class="preview-meta">
-              <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
-              <span class="preview-caption">UPENN-GBM-00009 · 1.0 mm Post-Gd MRI · Cortex Quad Cutaway + 3-Axis MPR</span>
-            </span>
-            <a class="preview-open" href="https://metakinesis.org/dicom/">Launch Live &rarr;</a>
-          </div>
-          <a class="preview-img-link" href="https://metakinesis.org/dicom/" aria-label="Launch Kinesis DICOM live demo">
-            <img src="./kinesis-preview.webp" width="1024" height="640" alt="Kinesis DICOM rendering UPENN-GBM-00009 3D brain MRI quad cutaway alongside axial, coronal, and sagittal MPR views" />
-          </a>
-        </figure>
-
-        <div class="metrics">
-          <div class="metric">
-            <p class="metric-val">~119 KB</p>
-            <p class="metric-label">Gzipped core entry bundle</p>
-          </div>
-          <div class="metric">
-            <p class="metric-val">0 bytes sent</p>
-            <p class="metric-label">Local DICOM stays on device</p>
-          </div>
-          <div class="metric">
-            <p class="metric-val">13 MB</p>
-            <p class="metric-label">Local quantized SlimSAM-77 ONNX</p>
-          </div>
-          <div class="metric">
-            <p class="metric-val">~10 MB</p>
-            <p class="metric-label">Native Tauri v2 desktop builds</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" aria-label="Client pipeline">
-      <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">Zero-Cloud Pipeline</p>
-          <h2 class="section-title">Everything executes locally in WebGPU and WASM.</h2>
-        </div>
-
-        <div class="pipeline">
-          <div class="pipe-step">
-            <span class="pipe-num">01</span>
-            <span class="pipe-title">Ingest</span>
-            <span class="pipe-sub">Local .dcm folders, ZIPs, or NCI IDC WADO-RS</span>
-          </div>
-          <div class="pipe-step">
-            <span class="pipe-num">02</span>
-            <span class="pipe-title">Decode</span>
-            <span class="pipe-sub">WASM HTJ2K, JPEG2000, JPEG-LS, SEG, PET SUV</span>
-          </div>
-          <div class="pipe-step">
-            <span class="pipe-num">03</span>
-            <span class="pipe-title">Atlas</span>
-            <span class="pipe-sub">Sparse 32&sup3; r16float bricks + Chebyshev skip</span>
-          </div>
-          <div class="pipe-step">
-            <span class="pipe-num">04</span>
-            <span class="pipe-title">Path Trace</span>
-            <span class="pipe-sub">Specialized WGSL + shadow cache + f16 SVGF</span>
-          </div>
-          <div class="pipe-step">
-            <span class="pipe-num">05</span>
-            <span class="pipe-title">Segment</span>
-            <span class="pipe-sub">SlimSAM-77, MeshNet-18, TotalSeg 3mm</span>
-          </div>
-          <div class="pipe-step">
-            <span class="pipe-num">06</span>
-            <span class="pipe-title">Measure</span>
-            <span class="pipe-sub">RECIST 1.1 calipers, mL, HU, SUVmax, TLG</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="engine" aria-label="Engine and capabilities">
-      <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">Architecture</p>
-          <h2 class="section-title">Built for speed, fidelity, and personal privacy.</h2>
-        </div>
-
-        <div class="grid-2">
-          <article class="card">
-            <span class="card-tag">WEBGPU RENDERER</span>
-            <h3>Bricked 3D Path Tracing &amp; Linked MPR</h3>
-            <ul>
-              <li>Sparse <code>32&sup3;</code> padded brick atlas in <code>r16float</code> with mask-aware <code>8&sup3;</code> macrocells and exact 3-pass GPU Chebyshev empty-space skipping.</li>
-              <li>Residual ratio tracking shadows, <code>64&sup3;</code> ambient occlusion cache, tricubic B-spline gradients, and albedo-demodulated <code>shader-f16</code> SVGF denoising.</li>
-              <li>GPU-smoothed 3D <code>DICOM-SEG</code> occupancy surfaces (<code>segSmooth.wgsl</code>) and interactive <code>Full</code>, <code>Half</code>, <code>Quad</code>, and <code>Slab</code> cutaways.</li>
-            </ul>
-          </article>
-
-          <article class="card">
-            <span class="card-tag">CLINICAL STANDARDS</span>
-            <h3>DICOM Codecs, PET SUV, &amp; RECIST 1.1</h3>
-            <ul>
-              <li>Lazy-loaded WASM decoders for uncompressed, HTJ2K, JPEG 2000, JPEG-LS, JPEG Lossless, and JPEG Baseline series.</li>
-              <li>Native binary and fractional multi-frame <code>DICOM-SEG</code> parser with CIELab display colors and lesion overlap priority.</li>
-              <li>QIBA-aligned 18F-FDG PET <code>SUVbw</code>/<code>SUVlbm</code> calibration, 1-click seeded 3D lesion isolation, and true axial convex-hull RECIST 1.1 calipers.</li>
-            </ul>
-          </article>
-
-          <article class="card">
-            <span class="card-tag">ON-DEVICE AI</span>
-            <h3>Client-Side Segmentation &amp; Opt-In Scout</h3>
-            <ul>
-              <li><strong>SlimSAM-77</strong> (<code>13.15 MB</code> quantized ONNX): click-to-segment lesions on CT, MRI, or PET with 3D slice propagation.</li>
-              <li><strong>MeshNet-18</strong> (<code>332 KB</code> weights): 18-structure 3D brain MRI parcellation in ~1.5 to 2.5 s directly on WebGPU.</li>
-              <li><strong>TotalSegmentator v2 3mm</strong> (117 organs cached offline) plus opt-in local <strong>Ollama</strong> (<code>medgemma</code>) or BYOK <strong>NVIDIA NIM</strong> slice scout.</li>
-            </ul>
-          </article>
-
-          <article class="card">
-            <span class="card-tag">PRIVACY &amp; PORTABILITY</span>
-            <h3>Offline PWA, Portable Folder, &amp; Tauri v2</h3>
-            <ul>
-              <li>Patient scans load strictly in client RAM. Includes one-click PHI ID hiding, 3D PNG export, and PHI-free URL view sharing.</li>
-              <li>Installable offline PWA caching the app shell, WASM codecs, and MeshNet-18 weights for airplane-mode review.</li>
-              <li>Native <code>~10 MB</code> Tauri v2 desktop builds with a CORS-free relay for local Ollama and user-supplied NIM endpoints.</li>
-            </ul>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="samples" aria-label="Open clinical samples">
-      <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">Interactive Samples</p>
-          <h2 class="section-title">Open public CC-BY oncology studies directly in WebGPU.</h2>
-        </div>
-
-        <div class="samples-grid">
-          <a class="sample-card" href="https://metakinesis.org/dicom/#case=upenn-gbm">
-            <div>
-              <div class="sample-top">
-                <span class="sample-pill">T1-Gd MRI · Default</span>
-                <span class="sample-arrow">Open &rarr;</span>
-              </div>
-              <h3>UPENN-GBM-00009</h3>
-              <p>192 isotropic 1.0 mm post-gadolinium glioblastoma MRI slices with quad cutaway cortex view.</p>
-            </div>
-            <span class="sample-src">TCIA UPENN-GBM · CC BY 4.0</span>
-          </a>
-
-          <a class="sample-card" href="https://metakinesis.org/dicom/#case=nsclc-lung-tumor">
-            <div>
-              <div class="sample-top">
-                <span class="sample-pill">CT + DICOM-SEG</span>
-                <span class="sample-arrow">Open &rarr;</span>
-              </div>
-              <h3>NSCLC LUNG1-048</h3>
-              <p>135 thoracic CT slices with expert GTV-1 primary lung neoplasm, lungs, and spinal cord masks.</p>
-            </div>
-            <span class="sample-src">TCIA NSCLC-Radiomics · CC BY 3.0</span>
-          </a>
-
-          <a class="sample-card" href="https://metakinesis.org/dicom/#case=fdg-petct-tumor">
-            <div>
-              <div class="sample-top">
-                <span class="sample-pill">PET-CT + SEG</span>
-                <span class="sample-arrow">Open &rarr;</span>
-              </div>
-              <h3>autoPET PETCT_b899150306</h3>
-              <p>290 CT + 242 calibrated SUVbw 18F-FDG PET slices with expert FDG tumor segmentation.</p>
-            </div>
-            <span class="sample-src">TCIA autoPET · CC BY 4.0</span>
-          </a>
-
-          <a class="sample-card" href="https://metakinesis.org/dicom/#case=mri-head-t1-mprage">
-            <div>
-              <div class="sample-top">
-                <span class="sample-pill">T1-Gd MRI</span>
-                <span class="sample-arrow">Open &rarr;</span>
-              </div>
-              <h3>VS-MC-RC-044</h3>
-              <p>176 isotropic 1.0 mm post-gadolinium vestibular schwannoma cranial MRI slices.</p>
-            </div>
-            <span class="sample-src">NCI IDC · CC BY 4.0</span>
-          </a>
-
-          <a class="sample-card" href="https://metakinesis.org/dicom/#case=ct-whole-head-1mm">
-            <div>
-              <div class="sample-top">
-                <span class="sample-pill">1.0 mm CT</span>
-                <span class="sample-arrow">Open &rarr;</span>
-              </div>
-              <h3>CPTAC-CM C3L-05554</h3>
-              <p>219 contrast-enhanced whole-head cranial CT slices at 1.0 mm spacing.</p>
-            </div>
-            <span class="sample-src">NCI IDC · CC BY 4.0</span>
-          </a>
-
-          <a class="sample-card" href="https://metakinesis.org/dicom/#case=lung1-001">
-            <div>
-              <div class="sample-top">
-                <span class="sample-pill">DICOMweb WADO-RS</span>
-                <span class="sample-arrow">Open &rarr;</span>
-              </div>
-              <h3>Live NCI IDC Stream</h3>
-              <p>Stream public clinical CT, PET, and DICOM-SEG series straight from NCI Imaging Data Commons.</p>
-            </div>
-            <span class="sample-src">NCI IDC Public Endpoint</span>
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="install" aria-label="Quickstart and desktop builds">
-      <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">Run &amp; Download</p>
-          <h2 class="section-title">Clone locally or install the offline desktop app.</h2>
-        </div>
-
-        <div class="install-grid">
-          <div class="code-panel">
-            <div class="code-head">
-              <span>bash · Node.js 20+ &amp; pnpm 10+</span>
-              <button class="copy-btn" type="button" id="copy-cmd">Copy</button>
-            </div>
-            <pre id="qs-cmd">git clone https://github.com/metakinesisorg/opendicom.git
-cd opendicom
-pnpm install
-
-<span class="c"># Optional: fetch CC-BY clinical samples &amp; TotalSegmentator ONNX</span>
-pnpm run fetch-assets
-
-<span class="c"># Start local dev server (http://127.0.0.1:5173)</span>
-pnpm run dev
-
-<span class="c"># Or build a self-contained portable offline folder</span>
-pnpm run build:portable</pre>
-          </div>
-
-          <div class="dl-panel">
-            <div>
-              <h3>Desktop Releases (Tauri v2 · v0.2.0)</h3>
-              <p>
-                Lightweight native binaries for offline personal medical records on macOS, Windows, and Linux. Unsigned open-source builds.
-              </p>
-            </div>
-
-            <div class="dl-list">
-              <a class="dl-item" href="https://github.com/metakinesisorg/opendicom/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span class="dl-os">macOS Apple Silicon</span>
-                <span class="dl-ext">aarch64 .dmg · 10.9 MB</span>
-              </a>
-              <a class="dl-item" href="https://github.com/metakinesisorg/opendicom/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span class="dl-os">macOS Intel</span>
-                <span class="dl-ext">x64 .dmg · 11.0 MB</span>
-              </a>
-              <a class="dl-item" href="https://github.com/metakinesisorg/opendicom/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span class="dl-os">Windows</span>
-                <span class="dl-ext">x64 .exe / .msi · ~10 MB</span>
-              </a>
-              <a class="dl-item" href="https://github.com/metakinesisorg/opendicom/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span class="dl-os">Linux</span>
-                <span class="dl-ext">.deb / .rpm / .AppImage</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    <div class="container">
-      <div class="footer-inner">
-        <a class="brand" href="https://metakinesis.org/">
           <span class="mk-mark" aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 64 64" fill="none">
               <path d="M10 45V19H13.5L23.5 36.2L33.5 19H37V45H34V24.6L25 40.2H22L13 24.6V45H10Z" fill="#FAF6FA"/>
               <path d="M41.2 45V19H44.4V31.3L54.6 19H58.6L48.4 31.1L59.2 45H55.2L46.1 33.2L44.4 35.1V45H41.2Z" fill="#EBD0E8"/>
             </svg>
           </span>
-          <span class="brand-title">Metakinesis</span>
+          <span class="brand-name">opendicom</span>
         </a>
 
+        <nav aria-label="Primary">
+          <a class="nav-hide-mobile" href="https://metakinesis.org/">Metakinesis</a>
+          <a href="https://github.com/metakinesisorg/opendicom" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a class="nav-demo" href="https://metakinesis.org/dicom/">Open demo</a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <p class="meta-line">
+        <a href="https://github.com/metakinesisorg/opendicom" target="_blank" rel="noopener noreferrer">metakinesisorg/opendicom</a> · GNU AGPL-3.0
+      </p>
+      <h1>Kinesis DICOM</h1>
+      <p class="lead">
+        A browser and desktop DICOM viewer that renders 3D CT, MRI, and PET volumes locally using WebGPU.
+      </p>
+
+      <div class="actions">
+        <a class="btn-primary" href="https://metakinesis.org/dicom/">Open demo &rarr;</a>
+        <a class="btn-link" href="https://github.com/metakinesisorg/opendicom" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn-link" href="https://github.com/metakinesisorg/opendicom/releases" target="_blank" rel="noopener noreferrer">Desktop v0.2.0</a>
+      </div>
+
+      <figure class="preview">
+        <a href="https://metakinesis.org/dicom/" aria-label="Open live Kinesis DICOM demo">
+          <img src="./kinesis-preview.webp" width="1024" height="640" alt="UPENN-GBM-00009 3D brain MRI quad cutaway alongside axial, coronal, and sagittal slices in Kinesis DICOM" />
+        </a>
+        <figcaption>UPENN-GBM-00009 (1 mm post-gadolinium MRI) rendered in WebGPU. Click to open the live viewer.</figcaption>
+      </figure>
+
+      <section class="block">
+        <div class="prose">
+          <p>
+            Kinesis opens local DICOM folders and ZIP archives directly in client memory so medical records never leave your machine. The core bundle is about 120 KB gzipped and runs on WebGPU and WebAssembly in Chrome/Edge 113+ and Safari 18+, or offline as a ~10 MB native desktop app.
+          </p>
+          <p>
+            Built at <a href="https://metakinesis.org/" style="color:var(--mauve);text-decoration:none;border-bottom:1px solid var(--line-strong);">Metakinesis</a> for oncology research and personal imaging review.
+          </p>
+        </div>
+      </section>
+
+      <section class="block">
+        <h2>Technical overview</h2>
+        <ul class="spec-list">
+          <li>
+            <h3>3D volume and MPR</h3>
+            <p>Sparse <code>32&sup3;</code> bricked <code>r16float</code> WebGPU path tracer with 3-pass GPU Chebyshev empty-space skipping, volumetric shadows, <code>shader-f16</code> SVGF denoising, cutaway planes, and linked axial, coronal, and sagittal views.</p>
+          </li>
+          <li>
+            <h3>DICOM codecs and measurements</h3>
+            <p>Lazy-loaded WASM decoders for HTJ2K, JPEG 2000, JPEG-LS, and JPEG Lossless. Native binary and fractional <code>DICOM-SEG</code> rendering, QIBA PET <code>SUVbw</code>/<code>SUVlbm</code> calibration, seeded lesion isolation, and axial RECIST 1.1 calipers.</p>
+          </li>
+          <li>
+            <h3>Local segmentation</h3>
+            <p>Runs quantized SlimSAM-77 (<code>13 MB</code>) for 1-click lesion segmentation, MeshNet-18 (<code>332 KB</code>) for 18-structure brain MRI parcellation, and TotalSegmentator v2 (<code>3 mm</code>) for CT organs via WebGPU/ONNX. Optionally connects to local Ollama or a user-provided NVIDIA NIM key.</p>
+          </li>
+          <li>
+            <h3>Offline and desktop</h3>
+            <p>Installable as an offline PWA, buildable as a portable folder (<code>pnpm run build:portable</code>) for personal DICOM discs, or downloadable as a native macOS, Windows, or Linux app via Tauri v2.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="block">
+        <h2>Sample studies</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Study</th>
+                <th>Modality</th>
+                <th>Description</th>
+                <th>Viewer</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="study-name">UPENN-GBM-00009</td>
+                <td class="study-mod">T1-Gd MRI</td>
+                <td>192 isotropic 1 mm glioblastoma slices (default in demo, CC BY 4.0)</td>
+                <td><a class="study-open" href="https://metakinesis.org/dicom/#case=upenn-gbm">Open &rarr;</a></td>
+              </tr>
+              <tr>
+                <td class="study-name">NSCLC LUNG1-048</td>
+                <td class="study-mod">CT + SEG</td>
+                <td>135 thoracic CT slices with expert GTV-1 lung tumor and organ masks (CC BY 3.0)</td>
+                <td><a class="study-open" href="https://metakinesis.org/dicom/#case=nsclc-lung-tumor">Open &rarr;</a></td>
+              </tr>
+              <tr>
+                <td class="study-name">autoPET b899150306</td>
+                <td class="study-mod">PET-CT + SEG</td>
+                <td>290 CT and 242 calibrated SUVbw FDG PET slices with tumor mask (CC BY 4.0)</td>
+                <td><a class="study-open" href="https://metakinesis.org/dicom/#case=fdg-petct-tumor">Open &rarr;</a></td>
+              </tr>
+              <tr>
+                <td class="study-name">VS-MC-RC-044</td>
+                <td class="study-mod">T1-Gd MRI</td>
+                <td>176 isotropic 1 mm vestibular schwannoma cranial MRI slices (CC BY 4.0)</td>
+                <td><a class="study-open" href="https://metakinesis.org/dicom/#case=mri-head-t1-mprage">Open &rarr;</a></td>
+              </tr>
+              <tr>
+                <td class="study-name">CPTAC-CM C3L-05554</td>
+                <td class="study-mod">1 mm CT</td>
+                <td>219 contrast-enhanced whole-head cranial CT slices (CC BY 4.0)</td>
+                <td><a class="study-open" href="https://metakinesis.org/dicom/#case=ct-whole-head-1mm">Open &rarr;</a></td>
+              </tr>
+              <tr>
+                <td class="study-name">NCI IDC WADO-RS</td>
+                <td class="study-mod">CT + SEG</td>
+                <td>Public LUNG1-001 study streamed directly from NCI Imaging Data Commons</td>
+                <td><a class="study-open" href="https://metakinesis.org/dicom/#case=lung1-001">Open &rarr;</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="block">
+        <h2>Running locally &amp; desktop builds</h2>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button" id="copy-cmd">Copy</button>
+          <pre id="qs-cmd">git clone https://github.com/metakinesisorg/opendicom.git
+cd opendicom
+pnpm install
+pnpm run fetch-assets <span class="c"># optional sample scans and ONNX weights</span>
+pnpm run dev</pre>
+        </div>
+        <div class="downloads">
+          <span>v0.2.0 installers:</span>
+          <a href="https://github.com/metakinesisorg/opendicom/releases/latest" target="_blank" rel="noopener noreferrer">macOS Apple Silicon (.dmg)</a>
+          <a href="https://github.com/metakinesisorg/opendicom/releases/latest" target="_blank" rel="noopener noreferrer">macOS Intel (.dmg)</a>
+          <a href="https://github.com/metakinesisorg/opendicom/releases/latest" target="_blank" rel="noopener noreferrer">Windows (.exe / .msi)</a>
+          <a href="https://github.com/metakinesisorg/opendicom/releases/latest" target="_blank" rel="noopener noreferrer">Linux (.deb / .rpm / .AppImage)</a>
+        </div>
+        <p class="small-note">Desktop releases are currently unsigned open-source builds.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-inner">
+        <span>Metakinesis</span>
         <div class="footer-links">
           <a href="https://metakinesis.org/dicom/">Live Demo</a>
           <a href="https://metakinesis.org/kinesis">Overview</a>
@@ -1086,9 +639,7 @@ pnpm run build:portable</pre>
           <a href="mailto:contact@metakinesis.org">contact@metakinesis.org</a>
         </div>
       </div>
-      <p class="footer-note">
-        Licensed under GNU AGPL-3.0 (commercial closed-source licensing available via contact@metakinesis.org to fund cancer research). Kinesis DICOM is open-source research and educational software built by Metakinesis and is not FDA-cleared or CE-marked for primary clinical diagnosis.
-      </p>
+      <p class="footer-note">Licensed under GNU AGPL-3.0 (commercial licensing available via contact@metakinesis.org to fund cancer research). Research and educational software; not cleared for clinical diagnosis.</p>
     </div>
   </footer>
 
@@ -1098,11 +649,10 @@ pnpm run build:portable</pre>
       const code = document.getElementById('qs-cmd');
       if (!btn || !code) return;
       btn.addEventListener('click', () => {
-        const text = code.textContent || '';
         if (!navigator.clipboard) return;
-        navigator.clipboard.writeText(text).then(() => {
+        navigator.clipboard.writeText(code.textContent || '').then(() => {
           btn.textContent = 'Copied';
-          setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+          setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
         });
       });
     })();
