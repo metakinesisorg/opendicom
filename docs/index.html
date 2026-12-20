@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Kinesis DICOM (opendicom) | Local-First WebGPU 3D DICOM Viewer</title>
-  <meta name="description" content="Lightweight, local-first WebGPU 3D volumetric DICOM path tracer, linked 3-axis MPR workstation, and on-device segmentation suite for CT, MRI, and PET. Apache-2.0 by Metakinesis." />
+  <meta name="description" content="Lightweight, local-first WebGPU 3D volumetric DICOM path tracer, linked 3-axis MPR workstation, and on-device segmentation suite for CT, MRI, and PET. AGPL-3.0 open source by Metakinesis." />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -561,11 +561,17 @@
     /* ---- Desktop & Quickstart ---- */
     .install-grid {
       display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
       gap: 16px;
     }
 
+    .install-grid > * {
+      min-width: 0;
+    }
+
     .code-panel {
+      min-width: 0;
+      max-width: 100%;
       border-radius: 20px;
       background: #0d0813;
       border: 1px solid var(--line-strong);
@@ -602,6 +608,7 @@
 
     pre {
       margin: 0;
+      max-width: 100%;
       overflow-x: auto;
       font-family: var(--font-mono);
       font-size: 0.82rem;
@@ -720,14 +727,19 @@
     @media (max-width: 760px) {
       .container { padding: 0 20px; }
       .nav-hide-mobile { display: none; }
+      .brand { padding: 4px 11px 4px 5px; gap: 7px; }
+      .mk-mark { width: 24px; height: 24px; }
+      .brand-title { font-size: 0.78rem; }
+      .nav-group { padding: 3px; gap: 2px; }
+      .nav-group a { font-size: 0.76rem; padding: 5px 10px; }
       .hero { padding: 36px 0 24px; }
       .preview-shell { padding: 10px; border-radius: 18px; margin-top: 30px; }
       .dots { display: none; }
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-2 { grid-template-columns: 1fr; }
-      .samples-grid { grid-template-columns: 1fr; }
-      .install-grid { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: minmax(0, 1fr); }
+      .samples-grid { grid-template-columns: minmax(0, 1fr); }
+      .install-grid { grid-template-columns: minmax(0, 1fr); }
       .section { padding: 52px 0 0; }
     }
   </style>
@@ -750,7 +762,7 @@
           <a class="nav-hide-mobile" href="#engine">Engine</a>
           <a class="nav-hide-mobile" href="#samples">Samples</a>
           <a class="nav-hide-mobile" href="#install">Desktop</a>
-          <a href="https://metakinesis.org/kinesis">Metakinesis</a>
+          <a class="nav-hide-mobile" href="https://metakinesis.org/kinesis">Metakinesis</a>
           <a href="https://github.com/metakinesisorg/opendicom" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a class="nav-cta" href="https://metakinesis.org/dicom/">Live Demo</a>
         </nav>
@@ -761,7 +773,7 @@
   <main>
     <section class="hero">
       <div class="container">
-        <div class="eyebrow">Apache-2.0 · WebGPU · Local Only</div>
+        <div class="eyebrow">AGPL-3.0 · WebGPU · Local Only</div>
         <h1>3D medical imaging,<br /><em>entirely on your device.</em></h1>
         <p class="hero-sub">
           Kinesis DICOM is a ~119 KB WebGPU volumetric path tracer, linked 3-axis MPR workstation, and local segmentation suite for CT, MRI, and PET. Open personal DICOM folders with zero server upload.
@@ -1075,7 +1087,7 @@ pnpm run build:portable</pre>
         </div>
       </div>
       <p class="footer-note">
-        Licensed under Apache-2.0. Kinesis DICOM is open-source research and educational software built by Metakinesis and is not FDA-cleared or CE-marked for primary clinical diagnosis.
+        Licensed under GNU AGPL-3.0 (commercial closed-source licensing available via contact@metakinesis.org to fund cancer research). Kinesis DICOM is open-source research and educational software built by Metakinesis and is not FDA-cleared or CE-marked for primary clinical diagnosis.
       </p>
     </div>
   </footer>

@@ -118,4 +118,4 @@ pnpm run build
 
 ## License & Attributions
 
-Licensed under the [Apache License 2.0](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for AI model licenses (Apache-2.0 TotalSegmentator, MIT MeshNet) and CC-BY clinical dataset citations.
+Licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE). Commercial closed-source licensing is available from Metakinesis (`contact@metakinesis.org`) to support cancer research. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for AI model licenses (Apache-2.0 TotalSegmentator & SlimSAM, MIT MeshNet) and CC-BY clinical dataset citations.
