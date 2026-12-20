@@ -118,4 +118,4 @@ pnpm run build
 
 ## License & Attributions
 
-Licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for AI model licenses (Apache-2.0 TotalSegmentator, MIT MeshNet) and CC-BY clinical dataset citations.
+Licensed under the [Apache License 2.0](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for AI model licenses (Apache-2.0 TotalSegmentator, MIT MeshNet) and CC-BY clinical dataset citations.
