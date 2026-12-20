@@ -472,7 +472,7 @@ fn sampleSegColor(ctUvw: vec3<f32>) -> vec4<f32> {
   return vec4<f32>(seg.color, localOpacity * surfMask * u.petParams.w);
 }
 
-// Silky C1 hardware-trilinear surface normal from 3D Gaussian-smoothed segSmoothTex
+// Smooth C1 hardware-trilinear surface normal from 3D Gaussian-smoothed segSmoothTex
 // Eliminates cubic voxel facets and Z-slice pancake rings on tumors and organs
 fn sampleSegSmoothNormal(ctUvw: vec3<f32>, _targetId: u32) -> vec3<f32> {
   let segUvw = (u.ctUvwToSegUvw * vec4<f32>(ctUvw, 1.0)).xyz;
@@ -1335,7 +1335,7 @@ fn traceShadowTransmittance(
 }
 
 // ---------------------------------------------------------------------------
-// Mode 0: Cinematic Engine v2 Volumetric Path Tracer
+// Mode 0: Volumetric Path Tracer
 // (8^3 Mask-Aware DDA + Hit-Only Tricubic Normals + VNDF GGX + Chromatic SSS + STBN)
 // ---------------------------------------------------------------------------
 struct TraceResult {

@@ -1929,7 +1929,7 @@ export class AppShell {
       sagittal: [number, number];
     },
   ): void {
-    // Left side: live cursor probe when hovering a slice, else whisper-quiet hint
+    // Left side: live cursor probe when hovering a slice, else keyboard shortcut hint
     if (telemetry.cursorWorldMm) {
       const [x, y, z] = telemetry.cursorWorldMm;
       const items: Array<{ prefix: string; value: string; accent?: boolean }> = [
@@ -2210,7 +2210,7 @@ export class AppShell {
       el(
         'p',
         'webgpu-fallback__body',
-        'Kinesis runs 100% locally on your GPU using WebGPU volumetric path tracing and zero-cloud AI segmentation. Your current browser or GPU context could not initialize WebGPU.',
+        'Kinesis runs locally on your GPU using WebGPU volumetric path tracing and browser-based segmentation. Your current browser or GPU context could not initialize WebGPU.',
       ),
     );
     card.appendChild(el('div', 'webgpu-fallback__reason', reason));

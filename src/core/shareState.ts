@@ -38,13 +38,19 @@ export function isSafePublicUrl(raw: string | null | undefined): boolean {
   if (!raw) return false;
   const trimmed = raw.trim();
   if (!trimmed) return false;
-  // Block protocol-relative or dangerous schemes
-  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return false;
-  if (trimmed.startsWith('https://')) return true;
-  if (trimmed.startsWith('http://127.0.0.1') || trimmed.startsWith('http://localhost')) {
-    return true;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') return true;
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
   }
-  return false;
 }
 
 function round3(n: number): string {

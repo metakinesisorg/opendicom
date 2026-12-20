@@ -51,6 +51,8 @@ describe('PHI-Free Shareable View State', () => {
     expect(isSafePublicUrl('data:text/html,hi')).toBe(false);
     expect(isSafePublicUrl('file:///etc/passwd')).toBe(false);
     expect(isSafePublicUrl('http://insecure.example.com/scan.zip')).toBe(false);
+    expect(isSafePublicUrl('http://localhost.evil.com/scan.zip')).toBe(false);
+    expect(isSafePublicUrl('http://127.0.0.1.evil.com/scan.zip')).toBe(false);
 
     const decoded = parseShareStateFromLocation(
       '?zip=javascript:alert(1)&dicomweb=https://idc.org/dicomweb&study=1.2.840.113619.2.55',

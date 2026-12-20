@@ -4,7 +4,7 @@
   color-scheme: dark;
 
   /* Surfaces */
-  --bg-obsidian: #06070a;
+  --bg-base: #06070a;
   --bg-panel: #090b10;
   --bg-panel-raised: #0e1118;
   --bg-inset: #07080d;
@@ -17,7 +17,7 @@
   --ink: rgba(255, 255, 255, 0.9);
   --ink-dim: rgba(255, 255, 255, 0.56);
   --ink-faint: rgba(255, 255, 255, 0.3);
-  --ink-whisper: rgba(255, 255, 255, 0.24);
+  --ink-muted: rgba(255, 255, 255, 0.24);
 
   /* Signal */
   --accent: #c495b4;
@@ -59,7 +59,7 @@ body {
 }
 
 body {
-  background: var(--bg-obsidian);
+  background: var(--bg-base);
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: 12px;
@@ -96,7 +96,7 @@ select {
     'topbar  topbar'
     'workspace inspector'
     'telemetry telemetry';
-  background: var(--bg-obsidian);
+  background: var(--bg-base);
   transition: grid-template-columns 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -116,7 +116,7 @@ select {
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  background: var(--bg-obsidian);
+  background: var(--bg-base);
   border-bottom: 1px solid var(--hairline);
   min-width: 0;
   user-select: none;
@@ -210,7 +210,7 @@ select {
 }
 
 .study-pill__sep {
-  color: var(--ink-whisper);
+  color: var(--ink-muted);
   flex: none;
 }
 
@@ -441,12 +441,12 @@ select {
 .case-sheet__hint {
   font-family: var(--font-mono);
   font-size: 9.5px;
-  color: var(--ink-whisper);
+  color: var(--ink-muted);
   text-align: center;
   letter-spacing: 0.02em;
 }
 
-/* Borderless Whisper-Quiet Layout Switcher & Controls Toggle */
+/* Borderless Layout Switcher & Controls Toggle */
 .layout-switch {
   display: inline-flex;
   align-items: center;
@@ -639,8 +639,9 @@ select {
 
 .select {
   appearance: none;
+  width: 100%;
   height: 24px;
-  padding: 0 22px 0 8px;
+  padding: 0 28px 0 8px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -864,14 +865,14 @@ input[type='range']:disabled {
   display: none;
 }
 
-/* Viewports & Whisper-Quiet Badges */
+/* Viewports & Badges */
 
 .viewport {
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--bg-obsidian);
+  background: var(--bg-base);
   isolation: isolate;
 }
 
@@ -881,7 +882,7 @@ input[type='range']:disabled {
   height: 100%;
 }
 
-/* Ultra-subtle borderless viewport badges */
+/* Borderless viewport badges */
 .viewport__label {
   position: absolute;
   top: 10px;
@@ -889,11 +890,12 @@ input[type='range']:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: rgba(255, 255, 255, 0.62);
   opacity: 0.55;
   pointer-events: none;
   user-select: none;
@@ -916,6 +918,7 @@ input[type='range']:disabled {
   gap: 10px;
   font-family: var(--font-mono);
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   color: var(--ink);
   opacity: 0.55;
@@ -931,9 +934,10 @@ input[type='range']:disabled {
 
 .viewport__orient {
   position: absolute;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.24);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.48);
   pointer-events: none;
   user-select: none;
 }
@@ -1169,11 +1173,12 @@ input[type='range']:disabled {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 /* Fields */
@@ -1511,7 +1516,7 @@ input[type='range']:disabled {
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.04em;
-  color: var(--ink-whisper);
+  color: var(--ink-muted);
   white-space: nowrap;
 }
 
@@ -1621,6 +1626,7 @@ input[type='range']:disabled {
 }
 
 .seg-row__name {
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1629,10 +1635,10 @@ input[type='range']:disabled {
 
 .seg-row__metrics {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
-  color: var(--ink-whisper);
+  color: var(--ink-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1723,7 +1729,7 @@ input[type='range']:disabled {
   border-color: var(--accent-line);
 }
 
-/* Whisper-Quiet 24px Bottom Telemetry Bar */
+/* 24px Bottom Telemetry Bar */
 
 .telemetry {
   grid-area: telemetry;
@@ -1733,7 +1739,7 @@ input[type='range']:disabled {
   gap: 16px;
   padding: 0 12px;
   border-top: 1px solid var(--hairline);
-  background: var(--bg-obsidian);
+  background: var(--bg-base);
   font-family: var(--font-mono);
   font-size: 9.5px;
   letter-spacing: 0.025em;
@@ -2448,7 +2454,7 @@ input[type='range']:disabled {
   margin-top: 6px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  color: var(--ink-whisper);
+  color: var(--ink-muted);
   text-align: center;
   letter-spacing: 0.02em;
 }
@@ -2480,7 +2486,7 @@ input[type='range']:disabled {
   align-items: center;
   justify-content: center;
   padding: 28px;
-  background: radial-gradient(circle at 50% 35%, rgba(196, 149, 180, 0.08), var(--bg-obsidian) 70%);
+  background: radial-gradient(circle at 50% 35%, rgba(196, 149, 180, 0.08), var(--bg-base) 70%);
   text-align: center;
 }
 
@@ -2556,7 +2562,7 @@ input[type='range']:disabled {
 }
 
 .path-textarea::placeholder {
-  color: var(--ink-whisper);
+  color: var(--ink-muted);
 }
 
 .path-chips {
@@ -2593,37 +2599,7 @@ input[type='range']:disabled {
   font-size: 10.5px;
 }
 
-/* Clinical Typography, Overflow Menu, Presets & Overlays */
-
-.inspector__label {
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  color: rgba(255, 255, 255, 0.8);
-  margin-bottom: 10px;
-}
-
-.viewport__label {
-  font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  text-transform: none;
-  color: rgba(255, 255, 255, 0.62);
-}
-
-.viewport__orient {
-  font-family: var(--font-ui);
-  font-size: 10.5px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.48);
-}
-
-.viewport__meta {
-  font-variant-numeric: tabular-nums;
-}
+/* Clinical Overlays, Overflow Menu & Presets */
 
 .viewport__wl {
   position: absolute;
@@ -2834,11 +2810,6 @@ input[type='range']:disabled {
   margin-top: 10px;
 }
 
-.select {
-  width: 100%;
-  padding-right: 28px;
-}
-
 /* Verified Case Summary Table */
 .meta-source {
   font-size: 10.5px;
@@ -2890,16 +2861,6 @@ input[type='range']:disabled {
   background: var(--bg-panel-raised);
   border: 1px solid var(--hairline-mid);
   border-left: 2px solid var(--accent);
-}
-
-.seg-row__name {
-  font-size: 12px;
-}
-
-.seg-row__metrics {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 860px) {

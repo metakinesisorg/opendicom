@@ -259,7 +259,7 @@ fn fragMain(in: VertexOut) -> @location(0) vec4<f32> {
     vLineColor = colCoronal;
   }
 
-  // Subtle dark obsidian backdrop with gentle orientation tint
+  // Subtle dark backdrop with slight orientation tint
   let bgBase = mix(vec3<f32>(0.032, 0.035, 0.044), planeTint, 0.035);
   var rgb = bgBase;
 

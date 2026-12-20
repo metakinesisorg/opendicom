@@ -79,7 +79,7 @@ const ALL_TOTALSEG_IDS = [1, 2, 3, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15];
 
 /**
  * Curated ontology covering 140+ clinical, neuroanatomical, vascular, thoracic,
- * skeletal, visceral, and oncology terms. Zero-cloud, deterministic, <2 ms lookup.
+ * skeletal, visceral, and oncology terms. Local, deterministic, <2 ms lookup.
  */
 const CONCEPTS: ConceptDef[] = [
   // ---------------------------------------------------------------------------
