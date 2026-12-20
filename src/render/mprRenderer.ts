@@ -11,6 +11,14 @@ export interface MprCallbacks {
   onWindowLevelChange: (wc: number, ww: number) => void;
   onHoverProbe: (uvw: Vec3 | null) => void;
   onWandSample?: (uvw: Vec3, isNegative: boolean) => void;
+  onSeedLesion?: (uvw: Vec3) => void;
+}
+
+export interface AxialDisplayProjection {
+  widthPx: number;
+  heightPx: number;
+  pixelsPerMm: number;
+  uvToPx: (u: number, v: number) => [number, number];
 }
 
 const PLANES: readonly MprPlane[] = ['axial', 'coronal', 'sagittal'] as const;
@@ -91,6 +99,7 @@ export class MprRenderer {
 
   private readonly cleanupListeners: Array<() => void> = [];
   private destroyed = false;
+  private seedMode = false;
 
   private params: RenderParams = {
     renderMode: 'pathtrace',
@@ -287,6 +296,42 @@ export class MprRenderer {
       });
     }
     return groups;
+  }
+
+  public setSeedMode(enabled: boolean): void {
+    this.seedMode = enabled;
+    for (const plane of PLANES) {
+      this.canvases[plane].style.cursor = enabled ? 'crosshair' : '';
+    }
+  }
+
+  public getAxialDisplayProjection(): AxialDisplayProjection | null {
+    const ctVol = this.atlas.ctVolume;
+    if (!ctVol) return null;
+    const canvas = this.canvases.axial;
+    const widthPx = canvas.clientWidth;
+    const heightPx = canvas.clientHeight;
+    if (widthPx <= 0 || heightPx <= 0) return null;
+
+    const dims = ctVol.geometry.dimensions;
+    const spacing = ctVol.geometry.spacingMm;
+    const physX = Math.max(1e-3, dims[0] * spacing[0]);
+    const physY = Math.max(1e-3, dims[1] * spacing[1]);
+    const physAspect = physX / Math.max(physY, 1e-4);
+    const canvasAspect = widthPx / Math.max(heightPx, 1e-4);
+    const scaleX = canvasAspect > physAspect ? canvasAspect / physAspect : 1.0;
+    const scaleY = canvasAspect > physAspect ? 1.0 : physAspect / Math.max(canvasAspect, 1e-4);
+    const pixelsPerMm = widthPx / (physX * scaleX);
+
+    return {
+      widthPx,
+      heightPx,
+      pixelsPerMm,
+      uvToPx: (u: number, v: number): [number, number] => [
+        (0.5 + (u - 0.5) / scaleX) * widthPx,
+        (0.5 + (v - 0.5) / scaleY) * heightPx,
+      ],
+    };
   }
 
   public setAtlas(atlas: BrickAtlasGPU): void {
@@ -630,6 +675,19 @@ export class MprRenderer {
             canvas.setPointerCapture(e.pointerId);
           } catch {
             // Ignore synthetic events
+          }
+          return;
+        }
+
+        // 1-Click Seeded 3D Lesion Isolation mode
+        if (this.seedMode && e.button === 0) {
+          e.preventDefault();
+          const uvw = this.screenToUvw(plane, e.clientX, e.clientY, true);
+          if (uvw) {
+            this.params.mprCrosshairUvw = uvw;
+            this.callbacks.onCrosshairChange(uvw);
+            this.callbacks.onHoverProbe(uvw);
+            this.callbacks.onSeedLesion?.(uvw);
           }
           return;
         }

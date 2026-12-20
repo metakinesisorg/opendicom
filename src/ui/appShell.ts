@@ -10,8 +10,10 @@ import {
   computeSegmentVolumetrics,
   formatSegmentMetricsInline,
   formatSegmentMetricsTooltip,
+  type AxialRecistCaliper,
   type SegmentVolumetricStats,
 } from '../ai/volumetrics';
+import type { AxialDisplayProjection } from '../render/mprRenderer';
 import {
   CLINICAL_TF_PRESETS,
   computeRobustScalarRange,
@@ -73,6 +75,7 @@ export interface AppShellCallbacks {
   onToggleSegment: (segId: number) => void;
   onSoloSegment: (segId: number) => void;
   onRunAutoAnatomy: (mode: AutoAnatomyMode) => void;
+  onToggleSeedMode: (enabled: boolean) => void;
   onRunPathologyIsolation: (reportText: string) => void;
   onFocusPathologyTumor: () => void;
   onRestoreExpertSeg: () => void;
@@ -92,7 +95,7 @@ export interface AppShellCallbacks {
   onToggleHidePhi: (hidePhi: boolean) => void;
 }
 
-type InspectorTab = 'layers' | 'spectra' | 'optics' | 'fusion';
+type InspectorTab = 'view' | 'analysis';
 
 interface TissueChipDef {
   label: string;
@@ -102,19 +105,19 @@ interface TissueChipDef {
 
 const CT_TISSUE_CHIPS: readonly TissueChipDef[] = [
   { label: 'All Anatomy', presetId: 'ct-cinematic-thorax', color: '#d98878' },
-  { label: 'Brain Tissue', presetId: 'ct-brain-parenchyma', color: '#b993c9' },
-  { label: 'Soft Organs', presetId: 'ct-soft-tissue-only', color: '#d66558' },
-  { label: 'Vessels + Bone', presetId: 'ct-cta-vascular', color: '#e8483c' },
-  { label: 'Bone Only', presetId: 'ct-bone-monochrome', color: '#efe6d4' },
+  { label: 'Brain', presetId: 'ct-brain-parenchyma', color: '#b993c9' },
+  { label: 'Soft Tissue', presetId: 'ct-soft-tissue-only', color: '#d66558' },
+  { label: 'Vessels', presetId: 'ct-cta-vascular', color: '#e8483c' },
+  { label: 'Bone', presetId: 'ct-bone-monochrome', color: '#efe6d4' },
   { label: 'Lung', presetId: 'ct-lung-nodule', color: '#74a8cc' },
-  { label: 'Glass', presetId: 'ct-soft-tissue-mauve', color: '#c495b4' },
+  { label: 'Translucent', presetId: 'ct-soft-tissue-mauve', color: '#c495b4' },
 ];
 
 const MR_TISSUE_CHIPS: readonly TissueChipDef[] = [
   { label: 'Full Head', presetId: 'mr-whole-head', color: '#d4b5a2' },
-  { label: 'Peel → Cortex', presetId: 'mr-brain-cortex', color: '#c495b4' },
+  { label: 'Cortex', presetId: 'mr-brain-cortex', color: '#c495b4' },
   { label: 'White Matter', presetId: 'mr-white-matter', color: '#f0e4d6' },
-  { label: 'MRA Vessels', presetId: 'mr-angio-vessels', color: '#e8563c' },
+  { label: 'Vessels', presetId: 'mr-angio-vessels', color: '#e8563c' },
 ];
 
 interface SliderControl {
@@ -176,10 +179,13 @@ export class AppShell {
   private params: RenderParams;
   private layout: LayoutMode = 'quad';
   private inspectorCollapsed = false;
-  private activeTab: InspectorTab = 'layers';
+  private activeTab: InspectorTab = 'view';
   private activeMobilePlane: 'axial' | 'coronal' | 'sagittal' = 'axial';
   private caseSheetOpen = false;
+  private moreMenuOpen = false;
   private hidePhi = false;
+  private showGpuDiagnostics = false;
+  private seedModeActive = false;
   private rawStudyTitle = 'Select Case';
   private toastTimer: number | null = null;
 
@@ -208,21 +214,29 @@ export class AppShell {
   private readonly loadedSeriesListEl: HTMLElement;
   private readonly fileInput: HTMLInputElement;
   private readonly layoutBtns: Map<LayoutMode, HTMLButtonElement> = new Map();
+  private readonly moreMenuBtn: HTMLButtonElement;
+  private readonly moreMenuEl: HTMLElement;
   private readonly hidePhiBtn: HTMLButtonElement;
   private readonly shareBtn: HTMLButtonElement;
+  private readonly diagnosticsMenuBtn: HTMLButtonElement;
   private readonly controlsToggleBtn: HTMLButtonElement;
   private readonly toastEl: HTMLElement;
 
-  // Viewport badges & floating dock
+  // Viewport badges & clinical overlays
   private readonly modeBadgeEl: HTMLElement;
   private readonly sppBadgeEl: HTMLElement;
   private readonly sliceBadges: Record<'axial' | 'coronal' | 'sagittal', HTMLElement>;
+  private readonly axialWlBadgeEl: HTMLElement;
+  private readonly axialScaleBarEl: HTMLElement;
+  private readonly axialScaleLabelEl: HTMLElement;
+  private readonly axialCaliperSvg: SVGSVGElement;
   private readonly mobilePlaneBtns: Map<'axial' | 'coronal' | 'sagittal', HTMLButtonElement> =
     new Map();
   private readonly mobileSliceScrubber: HTMLInputElement;
   private readonly mobileSliceCounterEl: HTMLElement;
   private readonly cutawayBtns: Map<CutawayMode, HTMLButtonElement> = new Map();
-  private readonly cutFaceBtn: HTMLButtonElement;
+  private readonly cutFaceSwitch: HTMLButtonElement;
+  private readonly advancedDetailsEl: HTMLDetailsElement;
 
   // Inspector tabs & panels
   private readonly tabBtns: Map<InspectorTab, HTMLButtonElement> = new Map();
@@ -242,6 +256,11 @@ export class AppShell {
   private readonly autoCtDeepBtnText: HTMLElement;
   private readonly autoAnatomyReadyEl: HTMLElement;
   private readonly autoSummaryEl: HTMLElement;
+  private readonly caseMetaSectionEl: HTMLElement;
+  private readonly caseMetaSourceEl: HTMLElement;
+  private readonly caseMetaGridEl: HTMLElement;
+  private readonly seedLesionBtn: HTMLButtonElement;
+  private readonly seedHintEl: HTMLElement;
   private readonly pathSourceEl: HTMLElement;
   private readonly pathTextarea: HTMLTextAreaElement;
   private readonly pathChipsEl: HTMLElement;
@@ -492,15 +511,8 @@ export class AppShell {
     topLeft.appendChild(caseWrap);
     topbar.appendChild(topLeft);
 
-    // Center: Pure obsidian negative space
-    topbar.appendChild(el('div', 'topbar__spacer'));
-
-    // Right: Loading indicator (when active) + Borderless Layout Switcher + Controls Toggle
-    const topRight = el('div', 'topbar__right');
-
-    this.loadingStatusEl = el('span', 'topbar__loading is-hidden');
-    topRight.appendChild(this.loadingStatusEl);
-
+    // Center: Clean 3-way layout switcher
+    const topCenter = el('div', 'topbar__center');
     const layoutSwitch = el('div', 'layout-switch');
     layoutSwitch.setAttribute('role', 'group');
     layoutSwitch.setAttribute('aria-label', 'Viewport layout');
@@ -510,7 +522,7 @@ export class AppShell {
       mobileLabel?: string;
       key: string;
     }> = [
-      { id: 'quad', label: 'Quad', mobileLabel: 'Split', key: '1' },
+      { id: 'quad', label: 'Split', mobileLabel: 'Split', key: '1' },
       { id: '3d', label: '3D', key: '2' },
       { id: 'mpr', label: 'MPR', key: '3' },
     ];
@@ -530,34 +542,84 @@ export class AppShell {
       layoutSwitch.appendChild(btn);
       this.layoutBtns.set(opt.id, btn);
     }
-    topRight.appendChild(layoutSwitch);
+    topCenter.appendChild(layoutSwitch);
+    topbar.appendChild(topCenter);
 
-    topRight.appendChild(el('div', 'topbar__sep topbar__sep--desktop'));
+    // Right: Loading status (when active) + Quiet Overflow Menu + Panel Toggle
+    const topRight = el('div', 'topbar__right');
 
-    this.hidePhiBtn = el('button', 'topbar__action topbar__action--phi', 'Hide PHI');
+    this.loadingStatusEl = el('span', 'topbar__loading is-hidden');
+    topRight.appendChild(this.loadingStatusEl);
+
+    const moreWrap = el('div', 'more-menu-wrap');
+    this.moreMenuBtn = el('button', 'topbar__icon-btn', '···');
+    this.moreMenuBtn.type = 'button';
+    this.moreMenuBtn.title = 'More actions (Hide PHI, Share, Export PNG, Diagnostics)';
+    this.moreMenuBtn.setAttribute('aria-haspopup', 'menu');
+    this.moreMenuBtn.setAttribute('aria-expanded', 'false');
+
+    this.moreMenuEl = el('div', 'more-menu is-hidden');
+    this.moreMenuEl.setAttribute('role', 'menu');
+
+    this.hidePhiBtn = el('button', 'more-menu__item', 'Hide patient ID');
     this.hidePhiBtn.type = 'button';
-    this.hidePhiBtn.title = 'Mask patient identifiers on screen';
-    this.hidePhiBtn.setAttribute('aria-pressed', 'false');
+    this.hidePhiBtn.setAttribute('role', 'menuitemcheckbox');
+    this.hidePhiBtn.setAttribute('aria-checked', 'false');
     this.hidePhiBtn.addEventListener('click', () => {
       this.setHidePhi(!this.hidePhi);
       this.callbacks.onToggleHidePhi(this.hidePhi);
+      this.setMoreMenuOpen(false);
     });
-    topRight.appendChild(this.hidePhiBtn);
+    this.moreMenuEl.appendChild(this.hidePhiBtn);
 
-    this.shareBtn = el('button', 'topbar__action topbar__action--share', 'Share');
+    this.shareBtn = el('button', 'more-menu__item', 'Copy share link');
     this.shareBtn.type = 'button';
-    this.shareBtn.title = 'Copy PHI-free shareable view link';
-    this.shareBtn.addEventListener('click', () => this.callbacks.onShareView());
-    topRight.appendChild(this.shareBtn);
+    this.shareBtn.setAttribute('role', 'menuitem');
+    this.shareBtn.addEventListener('click', () => {
+      this.setMoreMenuOpen(false);
+      this.callbacks.onShareView();
+    });
+    this.moreMenuEl.appendChild(this.shareBtn);
 
-    topRight.appendChild(el('div', 'topbar__sep'));
+    const exportPngBtn = el('button', 'more-menu__item', 'Export 3D PNG');
+    exportPngBtn.type = 'button';
+    exportPngBtn.setAttribute('role', 'menuitem');
+    exportPngBtn.addEventListener('click', () => {
+      this.setMoreMenuOpen(false);
+      this.callbacks.onSnapshotPng();
+    });
+    this.moreMenuEl.appendChild(exportPngBtn);
 
-    this.controlsToggleBtn = el('button', 'controls-toggle');
+    this.moreMenuEl.appendChild(el('div', 'more-menu__sep'));
+
+    this.diagnosticsMenuBtn = el('button', 'more-menu__item', 'GPU diagnostics');
+    this.diagnosticsMenuBtn.type = 'button';
+    this.diagnosticsMenuBtn.setAttribute('role', 'menuitemcheckbox');
+    this.diagnosticsMenuBtn.setAttribute('aria-checked', 'false');
+    this.diagnosticsMenuBtn.addEventListener('click', () => {
+      this.setGpuDiagnosticsVisible(!this.showGpuDiagnostics);
+      this.setMoreMenuOpen(false);
+    });
+    this.moreMenuEl.appendChild(this.diagnosticsMenuBtn);
+
+    this.moreMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setMoreMenuOpen(!this.moreMenuOpen);
+    });
+    document.addEventListener('click', (e) => {
+      if (this.moreMenuOpen && !moreWrap.contains(e.target as Node)) {
+        this.setMoreMenuOpen(false);
+      }
+    });
+
+    moreWrap.appendChild(this.moreMenuBtn);
+    moreWrap.appendChild(this.moreMenuEl);
+    topRight.appendChild(moreWrap);
+
+    this.controlsToggleBtn = el('button', 'controls-toggle', 'Panel');
     this.controlsToggleBtn.type = 'button';
-    this.controlsToggleBtn.title = 'Toggle inspector controls (I)';
+    this.controlsToggleBtn.title = 'Toggle side panel (I)';
     this.controlsToggleBtn.setAttribute('aria-pressed', String(!this.inspectorCollapsed));
-    this.controlsToggleBtn.appendChild(el('span', undefined, 'Controls'));
-    this.controlsToggleBtn.appendChild(el('span', 'kbd', 'I'));
     this.controlsToggleBtn.addEventListener('click', () => this.toggleInspector());
     topRight.appendChild(this.controlsToggleBtn);
 
@@ -580,48 +642,15 @@ export class AppShell {
     vp3d.appendChild(this.modeBadgeEl);
 
     const meta3d = el('div', 'viewport__meta');
-    this.sppBadgeEl = el('span');
+    this.sppBadgeEl = el('span', 'is-hidden');
     this.setBadgePair(this.sppBadgeEl, '0', ' spp');
     meta3d.appendChild(this.sppBadgeEl);
     vp3d.appendChild(meta3d);
 
-    // Auto-Dimming Floating 3D Viewport Dock
+    // Minimal Floating 3D Camera Dock (camera orientation presets only)
     const vpDock = el('div', 'vp-dock');
     vpDock.setAttribute('role', 'toolbar');
-    vpDock.setAttribute('aria-label', '3D cutaway and camera controls');
-
-    const cutawayGroup = el('div', 'vp-dock__group');
-    const cutawayOptions: Array<{ mode: CutawayMode; label: string; title: string }> = [
-      { mode: 'none', label: 'Full', title: 'Full 3D volume (Space toggles Quad)' },
-      { mode: 'half', label: 'Half', title: 'Half-plane surgical cutaway' },
-      { mode: 'quad', label: 'Quad', title: 'Surgical octant cutaway (Space)' },
-      { mode: 'slab', label: 'Slab', title: 'Volumetric slab around crosshair' },
-    ];
-    for (const opt of cutawayOptions) {
-      const btn = el('button', 'vp-dock__btn', opt.label);
-      btn.type = 'button';
-      btn.title = opt.title;
-      btn.setAttribute('aria-pressed', String(opt.mode === this.params.cutawayMode));
-      btn.addEventListener('click', () => {
-        this.callbacks.onParamsChange({ cutawayMode: opt.mode });
-      });
-      cutawayGroup.appendChild(btn);
-      this.cutawayBtns.set(opt.mode, btn);
-    }
-    vpDock.appendChild(cutawayGroup);
-
-    vpDock.appendChild(el('div', 'vp-dock__sep'));
-
-    this.cutFaceBtn = el('button', 'vp-dock__btn', 'Cut Face');
-    this.cutFaceBtn.type = 'button';
-    this.cutFaceBtn.title = 'Toggle MPR diagnostic shading on cut faces (C)';
-    this.cutFaceBtn.setAttribute('aria-pressed', String(this.params.cutPlaneShading));
-    this.cutFaceBtn.addEventListener('click', () => {
-      this.callbacks.onParamsChange({ cutPlaneShading: !this.params.cutPlaneShading });
-    });
-    vpDock.appendChild(this.cutFaceBtn);
-
-    vpDock.appendChild(el('div', 'vp-dock__sep'));
+    vpDock.setAttribute('aria-label', '3D camera orientation');
 
     const camGroup = el('div', 'vp-dock__group');
     const camAngles: Array<{
@@ -649,15 +678,6 @@ export class AppShell {
     camGroup.appendChild(resetCamBtn);
 
     vpDock.appendChild(camGroup);
-
-    vpDock.appendChild(el('div', 'vp-dock__sep'));
-
-    const snapBtn = el('button', 'vp-dock__btn', 'PNG');
-    snapBtn.type = 'button';
-    snapBtn.title = 'Save converged 3D snapshot as PNG';
-    snapBtn.addEventListener('click', () => this.callbacks.onSnapshotPng());
-    vpDock.appendChild(snapBtn);
-
     vp3d.appendChild(vpDock);
 
     this.workspaceEl.appendChild(vp3d);
@@ -666,6 +686,22 @@ export class AppShell {
     const axialVp = this.createMprViewport('axial', 'Axial');
     const coronalVp = this.createMprViewport('coronal', 'Coronal');
     const sagittalVp = this.createMprViewport('sagittal', 'Sagittal');
+
+    // Clinical Axial Overlays: WL/WW readout, calibrated mm scale bar & RECIST 1.1 SVG calipers
+    this.axialWlBadgeEl = el('div', 'viewport__wl', 'W 400 · L 40');
+    axialVp.container.appendChild(this.axialWlBadgeEl);
+
+    const scaleWrap = el('div', 'viewport__scale is-hidden');
+    this.axialScaleBarEl = el('div', 'viewport__scale-bar');
+    this.axialScaleLabelEl = el('span', 'viewport__scale-label', '50 mm');
+    scaleWrap.appendChild(this.axialScaleBarEl);
+    scaleWrap.appendChild(this.axialScaleLabelEl);
+    axialVp.container.appendChild(scaleWrap);
+
+    this.axialCaliperSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.axialCaliperSvg.setAttribute('class', 'viewport__caliper-svg');
+    this.axialCaliperSvg.setAttribute('aria-hidden', 'true');
+    axialVp.container.appendChild(this.axialCaliperSvg);
 
     this.canvasAxial = axialVp.canvas;
     this.canvasCoronal = coronalVp.canvas;
@@ -782,10 +818,8 @@ export class AppShell {
 
     this.fusionDotEl = el('span', 'tab-dot is-hidden');
     const tabDefs: Array<{ id: InspectorTab; label: string }> = [
-      { id: 'layers', label: 'Layers' },
-      { id: 'spectra', label: 'Spectra' },
-      { id: 'optics', label: 'Optics' },
-      { id: 'fusion', label: 'Fusion' },
+      { id: 'view', label: 'View' },
+      { id: 'analysis', label: 'Analysis' },
     ];
     for (const t of tabDefs) {
       const btn = el('button', 'inspector-tab');
@@ -794,7 +828,7 @@ export class AppShell {
       btn.setAttribute('aria-selected', String(t.id === this.activeTab));
       if (t.id === this.activeTab) btn.classList.add('is-active');
       btn.appendChild(el('span', undefined, t.label));
-      if (t.id === 'fusion') {
+      if (t.id === 'analysis') {
         btn.appendChild(this.fusionDotEl);
       }
       btn.addEventListener('click', () => this.setActiveTab(t.id));
@@ -805,250 +839,30 @@ export class AppShell {
 
     const railBody = el('div', 'inspector__body');
 
-    // -------------------------------------------------------------------------
-    // Tab 1: Layers (Default — Zero-Scroll Tissue Comprehension)
-    // -------------------------------------------------------------------------
-    const layersPanel = el('div', 'inspector-panel');
-    layersPanel.setAttribute('role', 'tabpanel');
+    // =========================================================================
+    // Tab 1: View (Calm, uncluttered primary clinical controls)
+    // =========================================================================
+    const viewPanel = el('div', 'inspector-panel');
+    viewPanel.setAttribute('role', 'tabpanel');
 
-    // Semantic Optical Command Bar (Hotkey '/' focuses input)
-    const semanticSection = el('section', 'inspector__section');
-    const semanticForm = el('form', 'semantic-bar');
-    this.semanticInput = el('input', 'semantic-input');
-    this.semanticInput.type = 'text';
-    this.semanticInput.placeholder = 'Describe anatomy (e.g. limbic glass, vessels)...';
-    this.semanticInput.setAttribute('aria-label', 'Semantic optical query');
-    this.semanticInput.autocomplete = 'off';
-    this.semanticInput.spellcheck = false;
-
-    const semanticSubmitBtn = el('button', 'semantic-submit', '↵');
-    semanticSubmitBtn.type = 'submit';
-    semanticSubmitBtn.title = 'Run semantic optical query';
-
-    semanticForm.appendChild(this.semanticInput);
-    semanticForm.appendChild(semanticSubmitBtn);
-    semanticSection.appendChild(semanticForm);
-
-    this.semanticChipsEl = el('div', 'semantic-chips is-hidden');
-    semanticSection.appendChild(this.semanticChipsEl);
-
-    this.semanticFeedbackEl = el('div', 'semantic-feedback is-hidden');
-    semanticSection.appendChild(this.semanticFeedbackEl);
-
-    semanticForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const q = this.semanticInput.value.trim();
-      if (!q) return;
-      this.semanticChipsEl.classList.add('is-hidden');
-      this.callbacks.onSemanticQuery(q);
-    });
-
-    this.semanticInput.addEventListener('focus', () => {
-      this.renderSemanticChips();
-      this.semanticChipsEl.classList.remove('is-hidden');
-    });
-
-    this.semanticInput.addEventListener('blur', () => {
-      setTimeout(() => {
-        if (document.activeElement !== this.semanticInput) {
-          this.semanticChipsEl.classList.add('is-hidden');
-        }
-      }, 120);
-    });
-
-    this.renderSemanticChips();
-    layersPanel.appendChild(semanticSection);
-
-    // 1-Click Auto-Identify Anatomy Section (MR: single Brain button; CT: 2-button split row)
-    const autoSection = el('section', 'inspector__section');
-
-    this.autoBrainBtn = el('button', 'auto-anatomy-btn is-hidden');
-    this.autoBrainBtn.type = 'button';
-    this.autoBrainBtn.title = 'Run in-browser WebGPU MeshNet-18 brain segmentation';
-    this.autoBrainBtn.appendChild(el('span', 'auto-anatomy-btn__dot'));
-    this.autoBrainBtnText = el('span', 'auto-anatomy-btn__text', 'Auto-Identify Brain (18)');
-    this.autoBrainBtn.appendChild(this.autoBrainBtnText);
-    this.autoBrainBtn.addEventListener('click', () => {
-      if (!this.autoAnatomyRunning) {
-        this.callbacks.onRunAutoAnatomy('brain');
-      }
-    });
-    autoSection.appendChild(this.autoBrainBtn);
-
-    this.autoCtRowEl = el('div', 'auto-btn-row');
-    this.autoCtFastBtn = el('button', 'auto-anatomy-btn auto-anatomy-btn--secondary');
-    this.autoCtFastBtn.type = 'button';
-    this.autoCtFastBtn.title = 'Fast 0.4s CT compartment mask & scanner table stripping';
-    this.autoCtFastBtnText = el('span', 'auto-anatomy-btn__text', 'Fast CT Mask');
-    this.autoCtFastBtn.appendChild(this.autoCtFastBtnText);
-    this.autoCtFastBtn.addEventListener('click', () => {
-      if (!this.autoAnatomyRunning) {
-        this.callbacks.onRunAutoAnatomy('ct-fast');
-      }
-    });
-
-    this.autoCtDeepBtn = el('button', 'auto-anatomy-btn');
-    this.autoCtDeepBtn.type = 'button';
-    this.autoCtDeepBtn.title = 'TotalSegmentator 3 mm WebGPU ONNX multi-organ AI';
-    this.autoCtDeepBtn.appendChild(el('span', 'auto-anatomy-btn__dot'));
-    this.autoCtDeepBtnText = el('span', 'auto-anatomy-btn__text', '104-Organ AI');
-    this.autoCtDeepBtn.appendChild(this.autoCtDeepBtnText);
-    this.autoCtDeepBtn.addEventListener('click', () => {
-      if (!this.autoAnatomyRunning) {
-        this.callbacks.onRunAutoAnatomy('ct-deep');
-      }
-    });
-
-    this.autoCtRowEl.appendChild(this.autoCtFastBtn);
-    this.autoCtRowEl.appendChild(this.autoCtDeepBtn);
-    autoSection.appendChild(this.autoCtRowEl);
-
-    // Pathology-Guided 3D Tumor Isolation Card
-    const pathSection = el('section', 'inspector__section path-section');
-    const pathHeader = el('div', 'section-label-row');
-    pathHeader.appendChild(el('span', 'section-label', 'Pathology Tumor Isolation'));
-    this.pathSourceEl = el('span', 'path-source', 'Clinical Report');
-    pathHeader.appendChild(this.pathSourceEl);
-    pathSection.appendChild(pathHeader);
-
-    this.pathTextarea = el('textarea', 'path-textarea');
-    this.pathTextarea.rows = 3;
-    this.pathTextarea.spellcheck = false;
-    this.pathTextarea.placeholder =
-      'Paste pathology / radiology report (e.g., "Right parieto-occipital glioblastoma, necrotic core, 4.8 cm")...';
-    this.pathTextarea.setAttribute('aria-label', 'Clinical pathology or radiology report');
-    this.pathTextarea.addEventListener('input', () => {
-      this.renderPathologyChips(this.pathTextarea.value);
-    });
-    pathSection.appendChild(this.pathTextarea);
-
-    this.pathChipsEl = el('div', 'path-chips is-hidden');
-    pathSection.appendChild(this.pathChipsEl);
-
-    const pathActions = el('div', 'path-actions');
-    this.pathIsolateBtn = el('button', 'btn btn--accent path-btn-primary', 'Isolate Tumor');
-    this.pathIsolateBtn.type = 'button';
-    this.pathIsolateBtn.title = 'Use pathology report priors to isolate tumor in 3D & snap MPR crosshairs';
-    this.pathIsolateBtn.addEventListener('click', () => {
-      this.callbacks.onRunPathologyIsolation(this.pathTextarea.value);
-    });
-    pathActions.appendChild(this.pathIsolateBtn);
-
-    this.pathFocusBtn = el('button', 'btn path-btn-secondary is-hidden', 'Focus');
-    this.pathFocusBtn.type = 'button';
-    this.pathFocusBtn.title = 'Snap 3-plane MPR crosshairs & cutaway onto isolated tumor centroid';
-    this.pathFocusBtn.addEventListener('click', () => {
-      this.callbacks.onFocusPathologyTumor();
-    });
-    pathActions.appendChild(this.pathFocusBtn);
-
-    this.pathExpertBtn = el('button', 'btn path-btn-secondary is-hidden', 'Expert SEG');
-    this.pathExpertBtn.type = 'button';
-    this.pathExpertBtn.title = 'Switch back to expert DICOM-SEG contours for comparison';
-    this.pathExpertBtn.addEventListener('click', () => {
-      this.callbacks.onRestoreExpertSeg();
-    });
-    pathActions.appendChild(this.pathExpertBtn);
-
-    pathSection.appendChild(pathActions);
-
-    this.pathSummaryEl = el('div', 'path-summary is-hidden');
-    pathSection.appendChild(this.pathSummaryEl);
-
-    this.autoAnatomyReadyEl = el('div', 'auto-anatomy-ready is-hidden');
-    this.autoSummaryEl = el('div', 'auto-summary is-hidden');
-    this.autoAnatomyReadyEl.appendChild(this.autoSummaryEl);
-
-    const layersMaskSeg = this.createMaskModeControl(this.layersMaskModeBtns);
-    this.autoAnatomyReadyEl.appendChild(layersMaskSeg);
-
-    this.smartPresetsEl = el('div', 'tissue-chips');
-    this.autoAnatomyReadyEl.appendChild(this.smartPresetsEl);
-
-    autoSection.appendChild(this.autoAnatomyReadyEl);
-    layersPanel.appendChild(autoSection);
-    layersPanel.appendChild(pathSection);
-
-    // Tissue Isolation Chips
+    // 1. Clean 2-column Tissue Presets
     const tissueSection = el('section', 'inspector__section');
-    tissueSection.appendChild(el('div', 'inspector__label', 'Tissue'));
-    this.tissueChipsEl = el('div', 'tissue-chips');
+    tissueSection.appendChild(el('div', 'inspector__label', 'Presets'));
+    this.tissueChipsEl = el('div', 'preset-grid');
     tissueSection.appendChild(this.tissueChipsEl);
     this.renderTissueChips('CT');
-    layersPanel.appendChild(tissueSection);
+    viewPanel.appendChild(tissueSection);
 
-    // Transfer Function Histogram + 2 Primary Sliders
-    const tfSection = el('section', 'inspector__section');
-    const tfHeader = el('div', 'inspector__label');
-    tfHeader.appendChild(el('span', undefined, 'Transfer Function'));
+    // 2. Window & Opacity + Collapsible Custom Transfer Curve
+    const windowOpacitySection = el('section', 'inspector__section');
+    windowOpacitySection.appendChild(el('div', 'inspector__label', 'Window & Opacity'));
 
-    this.presetSelect = el('select', 'select select--inline');
-    this.presetSelect.title = 'All clinical transfer function presets';
-    for (const preset of CLINICAL_TF_PRESETS) {
-      const opt = el('option', undefined, preset.name);
-      opt.value = preset.id;
-      this.presetSelect.appendChild(opt);
-    }
-    this.presetSelect.addEventListener('change', () => {
-      this.callbacks.onSelectPreset(this.presetSelect.value);
-    });
-    tfHeader.appendChild(this.presetSelect);
-    tfSection.appendChild(tfHeader);
-
-    const tfHost = el('div');
-    tfSection.appendChild(tfHost);
-    this.tfWidget = new TransferFunctionWidget(tfHost, {
-      onPointsChange: (pts) => this.callbacks.onCustomTfPointsChange(pts),
-    });
-
-    const tfActions = el('div', 'tf-actions');
-    tfActions.appendChild(el('span', 'tf-actions__hint', 'Drag · Dbl-click'));
-    const resetCurveBtn = el('button', 'btn btn--micro', 'Reset');
-    resetCurveBtn.type = 'button';
-    resetCurveBtn.title = 'Restore preset transfer curve';
-    resetCurveBtn.addEventListener('click', () => {
-      this.callbacks.onCustomTfPointsChange(null);
-      this.callbacks.onParamsChange({
-        customTfPoints: null,
-        tfThresholdShift: 0,
-        tfOpacityGain: 1,
-      });
-    });
-    tfActions.appendChild(resetCurveBtn);
-    tfSection.appendChild(tfActions);
-
-    this.tfThresholdSlider = this.createSlider(
-      'Peel Threshold',
-      -0.4,
-      0.4,
-      0.01,
-      this.params.tfThresholdShift,
-      (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`,
-      (v) => this.callbacks.onParamsChange({ tfThresholdShift: v }),
-    );
-    tfSection.appendChild(this.tfThresholdSlider.input.closest('.field')!);
-
-    this.tfOpacityGainSlider = this.createSlider(
-      'Opacity',
-      0.25,
-      2.2,
-      0.05,
-      this.params.tfOpacityGain,
-      (v) => `${v.toFixed(2)}×`,
-      (v) => this.callbacks.onParamsChange({ tfOpacityGain: v }),
-    );
-    tfSection.appendChild(this.tfOpacityGainSlider.input.closest('.field')!);
-
-    layersPanel.appendChild(tfSection);
-
-    // 1-Row MPR Window Quick Strip (CT only)
-    this.mprWindowSectionEl = el('section', 'inspector__section');
-    this.mprWindowSectionEl.appendChild(el('div', 'inspector__label', 'MPR Window'));
+    this.mprWindowSectionEl = el('div', 'mpr-window-block');
     const mprStrip = el('div', 'mpr-strip');
     for (const wp of MPR_WINDOW_PRESETS) {
       const btn = el('button', 'mpr-strip__btn', wp.label);
       btn.type = 'button';
-      btn.title = `W/L ${wp.width}/${wp.center}`;
+      btn.title = `W ${wp.width} / L ${wp.center}`;
       btn.addEventListener('click', () => {
         this.callbacks.onParamsChange({
           mprWindowCenter: wp.center,
@@ -1059,41 +873,317 @@ export class AppShell {
       this.mprWindowBtns.push({ btn, center: wp.center, width: wp.width });
     }
     this.mprWindowSectionEl.appendChild(mprStrip);
-    layersPanel.appendChild(this.mprWindowSectionEl);
+    windowOpacitySection.appendChild(this.mprWindowSectionEl);
 
-    this.tabPanels.set('layers', layersPanel);
-    railBody.appendChild(layersPanel);
+    this.tfThresholdSlider = this.createSlider(
+      'Threshold',
+      -0.4,
+      0.4,
+      0.01,
+      this.params.tfThresholdShift,
+      (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`,
+      (v) => this.callbacks.onParamsChange({ tfThresholdShift: v }),
+    );
+    windowOpacitySection.appendChild(this.tfThresholdSlider.input.closest('.field')!);
 
-    // -------------------------------------------------------------------------
-    // Tab 2: Spectra (Soft Tissue Posteriors, Zero-Shot Wand & 3D Geometry)
-    // -------------------------------------------------------------------------
-    const spectraPanel = el('div', 'inspector-panel is-hidden');
-    spectraPanel.setAttribute('role', 'tabpanel');
+    this.tfOpacityGainSlider = this.createSlider(
+      'Opacity',
+      0.25,
+      2.2,
+      0.05,
+      this.params.tfOpacityGain,
+      (v) => `${v.toFixed(2)}×`,
+      (v) => this.callbacks.onParamsChange({ tfOpacityGain: v }),
+    );
+    windowOpacitySection.appendChild(this.tfOpacityGainSlider.input.closest('.field')!);
 
-    // 1. Soft Tissue Spectra
-    const softSection = el('section', 'inspector__section');
-    const softGroup = el('div', 'spectra-group');
-    const softLabelRow = el('div', 'inspector__label');
-    softLabelRow.style.marginBottom = '0';
-    softLabelRow.appendChild(el('span', undefined, 'Soft Posteriors'));
+    const curveDetails = el('details', 'disclosure');
+    curveDetails.appendChild(el('summary', 'disclosure__summary', 'Custom transfer curve'));
+    const curveBody = el('div', 'disclosure__body');
+
+    this.presetSelect = el('select', 'select');
+    this.presetSelect.title = 'All clinical transfer function presets';
+    for (const preset of CLINICAL_TF_PRESETS) {
+      const opt = el('option', undefined, preset.name);
+      opt.value = preset.id;
+      this.presetSelect.appendChild(opt);
+    }
+    this.presetSelect.addEventListener('change', () => {
+      this.callbacks.onSelectPreset(this.presetSelect.value);
+    });
+    curveBody.appendChild(this.presetSelect);
+
+    const tfHost = el('div');
+    curveBody.appendChild(tfHost);
+    this.tfWidget = new TransferFunctionWidget(tfHost, {
+      onPointsChange: (pts) => this.callbacks.onCustomTfPointsChange(pts),
+    });
+
+    const tfActions = el('div', 'tf-actions');
+    tfActions.appendChild(el('span', 'tf-actions__hint', 'Drag points · double-click to add'));
+    const resetCurveBtn = el('button', 'btn btn--micro', 'Reset');
+    resetCurveBtn.type = 'button';
+    resetCurveBtn.addEventListener('click', () => {
+      this.callbacks.onCustomTfPointsChange(null);
+      this.callbacks.onParamsChange({
+        customTfPoints: null,
+        tfThresholdShift: 0,
+        tfOpacityGain: 1,
+      });
+    });
+    tfActions.appendChild(resetCurveBtn);
+    curveBody.appendChild(tfActions);
+    curveDetails.appendChild(curveBody);
+    windowOpacitySection.appendChild(curveDetails);
+    viewPanel.appendChild(windowOpacitySection);
+
+    // 3. 3D Cutaway Section (inline clean segmented control)
+    const cutawaySection = el('section', 'inspector__section');
+    cutawaySection.appendChild(el('div', 'inspector__label', '3D Cutaway'));
+
+    const cutawaySeg = el('div', 'segmented');
+    cutawaySeg.style.width = '100%';
+    const cutawayOptions: Array<{ mode: CutawayMode; label: string; title: string }> = [
+      { mode: 'none', label: 'Full', title: 'Full 3D volume (Space toggles Quad)' },
+      { mode: 'half', label: 'Half', title: 'Half-plane surgical cutaway' },
+      { mode: 'quad', label: 'Quad', title: 'Surgical octant cutaway (Space)' },
+      { mode: 'slab', label: 'Slab', title: 'Volumetric slab around crosshair' },
+    ];
+    for (const opt of cutawayOptions) {
+      const btn = el('button', 'segmented__item', opt.label);
+      btn.type = 'button';
+      btn.title = opt.title;
+      btn.setAttribute('aria-pressed', String(opt.mode === this.params.cutawayMode));
+      btn.addEventListener('click', () => {
+        this.callbacks.onParamsChange({ cutawayMode: opt.mode });
+      });
+      cutawaySeg.appendChild(btn);
+      this.cutawayBtns.set(opt.mode, btn);
+    }
+    cutawaySection.appendChild(cutawaySeg);
+
+    const cutFaceRow = el('div', 'field__row field__row--spaced');
+    cutFaceRow.appendChild(el('span', 'field__name', 'Diagnostic cut plane'));
+    this.cutFaceSwitch = this.createSwitch(this.params.cutPlaneShading, (checked) => {
+      this.callbacks.onParamsChange({ cutPlaneShading: checked });
+    });
+    cutFaceRow.appendChild(this.cutFaceSwitch);
+    cutawaySection.appendChild(cutFaceRow);
+    viewPanel.appendChild(cutawaySection);
+
+    // 4. Advanced Rendering & Experimental Optics (collapsed by default)
+    const advSection = el('section', 'inspector__section');
+    this.advancedDetailsEl = el('details', 'disclosure');
+    this.advancedDetailsEl.appendChild(el('summary', 'disclosure__summary', 'Advanced rendering'));
+    const advBody = el('div', 'disclosure__body');
+
+    // Natural-language quick command bar (inside Advanced, hotkey '/' opens it)
+    const semanticForm = el('form', 'semantic-bar');
+    this.semanticInput = el('input', 'semantic-input');
+    this.semanticInput.type = 'text';
+    this.semanticInput.placeholder = 'Quick view command (e.g. bone only, vessels)...';
+    this.semanticInput.setAttribute('aria-label', 'Quick view command');
+    this.semanticInput.autocomplete = 'off';
+    this.semanticInput.spellcheck = false;
+    const semanticSubmitBtn = el('button', 'semantic-submit', '↵');
+    semanticSubmitBtn.type = 'submit';
+    semanticForm.appendChild(this.semanticInput);
+    semanticForm.appendChild(semanticSubmitBtn);
+    advBody.appendChild(semanticForm);
+
+    this.semanticChipsEl = el('div', 'semantic-chips is-hidden');
+    advBody.appendChild(this.semanticChipsEl);
+    this.semanticFeedbackEl = el('div', 'semantic-feedback is-hidden');
+    advBody.appendChild(this.semanticFeedbackEl);
+
+    semanticForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = this.semanticInput.value.trim();
+      if (!q) return;
+      this.semanticChipsEl.classList.add('is-hidden');
+      this.callbacks.onSemanticQuery(q);
+    });
+    this.semanticInput.addEventListener('focus', () => {
+      this.renderSemanticChips();
+      this.semanticChipsEl.classList.remove('is-hidden');
+    });
+    this.semanticInput.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (document.activeElement !== this.semanticInput) {
+          this.semanticChipsEl.classList.add('is-hidden');
+        }
+      }, 120);
+    });
+    this.renderSemanticChips();
+
+    // Render Engine & Denoiser
+    const modeSeg = el('div', 'segmented');
+    modeSeg.style.width = '100%';
+    const modes: Array<{ id: RenderParams['renderMode']; label: string }> = [
+      { id: 'pathtrace', label: 'Path Trace' },
+      { id: 'dvr', label: 'DVR' },
+      { id: 'mip', label: 'MIP' },
+    ];
+    for (const m of modes) {
+      const btn = el('button', 'segmented__item', m.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        this.callbacks.onParamsChange({ renderMode: m.id });
+      });
+      modeSeg.appendChild(btn);
+      this.renderModeBtns.set(m.id, btn);
+    }
+    advBody.appendChild(modeSeg);
+
+    const denoiserRow = el('div', 'field__row');
+    denoiserRow.appendChild(el('span', 'field__name', 'SVGF denoiser'));
+    this.denoiserSwitch = this.createSwitch(this.params.denoiserEnabled, (checked) => {
+      this.callbacks.onParamsChange({ denoiserEnabled: checked });
+    });
+    denoiserRow.appendChild(this.denoiserSwitch);
+    advBody.appendChild(denoiserRow);
+
+    this.densitySlider = this.createSlider(
+      'Density',
+      0.01,
+      0.3,
+      0.005,
+      this.params.densityScale,
+      (v) => v.toFixed(3),
+      (v) => this.callbacks.onParamsChange({ densityScale: v }),
+    );
+    advBody.appendChild(this.densitySlider.input.closest('.field')!);
+
+    this.exposureSlider = this.createSlider(
+      'Exposure',
+      0.2,
+      3.0,
+      0.05,
+      this.params.exposure,
+      (v) => v.toFixed(2),
+      (v) => this.callbacks.onParamsChange({ exposure: v }),
+    );
+    advBody.appendChild(this.exposureSlider.input.closest('.field')!);
+
+    this.brdfSlider = this.createSlider(
+      'Surface shading',
+      0,
+      1,
+      0.02,
+      this.params.brdfWeight,
+      (v) => `${Math.round(v * 100)}%`,
+      (v) => this.callbacks.onParamsChange({ brdfWeight: v }),
+    );
+    advBody.appendChild(this.brdfSlider.input.closest('.field')!);
+
+    this.lightAzimuthSlider = this.createSlider(
+      'Light angle',
+      -180,
+      180,
+      1,
+      this.params.lightAzimuthDeg,
+      (v) => `${Math.round(v)}°`,
+      (v) => this.callbacks.onParamsChange({ lightAzimuthDeg: v }),
+    );
+    advBody.appendChild(this.lightAzimuthSlider.input.closest('.field')!);
+
+    // MPR Slab
+    const blendSeg = el('div', 'segmented');
+    blendSeg.style.width = '100%';
+    const blendModes: Array<{ id: RenderParams['mprBlendMode']; label: string }> = [
+      { id: 'slice', label: 'Slice' },
+      { id: 'mip', label: 'MIP' },
+      { id: 'minip', label: 'MinIP' },
+    ];
+    for (const bm of blendModes) {
+      const btn = el('button', 'segmented__item', bm.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        this.callbacks.onParamsChange({ mprBlendMode: bm.id });
+      });
+      blendSeg.appendChild(btn);
+      this.mprBlendBtns.set(bm.id, btn);
+    }
+    advBody.appendChild(blendSeg);
+
+    this.mprSlabSlider = this.createSlider(
+      'Slab thickness',
+      0,
+      30,
+      0.5,
+      this.params.mprSlabMm,
+      (v) => `${v.toFixed(1)} mm`,
+      (v) => this.callbacks.onParamsChange({ mprSlabMm: v }),
+    );
+    advBody.appendChild(this.mprSlabSlider.input.closest('.field')!);
+
+    // Clip Box
+    this.clipXSlider = this.createSlider(
+      'Clip X',
+      0.05,
+      1,
+      0.01,
+      this.params.clipBox.max[0],
+      (v) => `${Math.round(v * 100)}%`,
+      (v) =>
+        this.callbacks.onParamsChange({
+          clipBox: {
+            min: [...this.params.clipBox.min] as [number, number, number],
+            max: [v, this.params.clipBox.max[1], this.params.clipBox.max[2]],
+          },
+        }),
+    );
+    advBody.appendChild(this.clipXSlider.input.closest('.field')!);
+
+    this.clipYSlider = this.createSlider(
+      'Clip Y',
+      0.05,
+      1,
+      0.01,
+      this.params.clipBox.max[1],
+      (v) => `${Math.round(v * 100)}%`,
+      (v) =>
+        this.callbacks.onParamsChange({
+          clipBox: {
+            min: [...this.params.clipBox.min] as [number, number, number],
+            max: [this.params.clipBox.max[0], v, this.params.clipBox.max[2]],
+          },
+        }),
+    );
+    advBody.appendChild(this.clipYSlider.input.closest('.field')!);
+
+    this.clipZSlider = this.createSlider(
+      'Clip Z',
+      0.05,
+      1,
+      0.01,
+      this.params.clipBox.max[2],
+      (v) => `${Math.round(v * 100)}%`,
+      (v) =>
+        this.callbacks.onParamsChange({
+          clipBox: {
+            min: [...this.params.clipBox.min] as [number, number, number],
+            max: [this.params.clipBox.max[0], this.params.clipBox.max[1], v],
+          },
+        }),
+    );
+    advBody.appendChild(this.clipZSlider.input.closest('.field')!);
+
+    // Soft Posteriors, Tissue Wand & 3D Hessian Boost
+    const softRow = el('div', 'field__row');
+    softRow.appendChild(el('span', 'field__name', 'Soft tissue posteriors'));
     this.softPosteriorsSwitch = this.createSwitch(this.params.softPosteriorsEnabled, (checked) => {
       this.callbacks.onParamsChange({ softPosteriorsEnabled: checked });
     });
-    softLabelRow.appendChild(this.softPosteriorsSwitch);
-    softGroup.appendChild(softLabelRow);
+    softRow.appendChild(this.softPosteriorsSwitch);
+    advBody.appendChild(softRow);
+    this.softPosteriorsBadgeEl = el('div', 'meta-note', 'Run Anatomy AI to enable soft posteriors');
+    advBody.appendChild(this.softPosteriorsBadgeEl);
 
-    this.softPosteriorsBadgeEl = el(
-      'div',
-      'spectra-badge',
-      'Run Auto-Identify to unlock neural posteriors',
-    );
-    softGroup.appendChild(this.softPosteriorsBadgeEl);
-
-    const initialSoftLabels = CT_SOFT_SPECTRUM_LABELS;
     for (let i = 0; i < 4; i++) {
       const idx = i;
       const slider = this.createSlider(
-        initialSoftLabels[idx],
+        CT_SOFT_SPECTRUM_LABELS[idx],
         0,
         1,
         0.01,
@@ -1114,46 +1204,33 @@ export class AppShell {
         },
       );
       this.softWeightSliders.push(slider);
-      softGroup.appendChild(slider.input.closest('.field')!);
+      advBody.appendChild(slider.input.closest('.field')!);
     }
-    softSection.appendChild(softGroup);
-    spectraPanel.appendChild(softSection);
 
-    // 2. Zero-Shot Tissue Wand
-    const wandSection = el('section', 'inspector__section');
-    const wandGroup = el('div', 'spectra-group');
-    const wandLabelRow = el('div', 'inspector__label');
-    wandLabelRow.style.marginBottom = '0';
-    const wandTitleWrap = el('span');
-    wandTitleWrap.style.display = 'inline-flex';
-    wandTitleWrap.style.alignItems = 'center';
-    wandTitleWrap.style.gap = '6px';
-    wandTitleWrap.appendChild(el('span', undefined, 'Tissue Wand'));
-    this.wandFeatBadgeEl = el('span', 'spectra-badge spectra-badge--inline', 'Hessian 8-D');
-    wandTitleWrap.appendChild(this.wandFeatBadgeEl);
-    wandLabelRow.appendChild(wandTitleWrap);
+    const wandRow = el('div', 'field__row');
+    wandRow.appendChild(el('span', 'field__name', 'Tissue wand (pick MPR)'));
+    this.wandFeatBadgeEl = el('span', 'is-hidden', 'Hessian 8-D');
     this.wandSwitch = this.createSwitch(this.params.wand.enabled, (checked) => {
       this.callbacks.onParamsChange({
         wand: { ...this.params.wand, enabled: checked },
       });
     });
-    wandLabelRow.appendChild(this.wandSwitch);
-    wandGroup.appendChild(wandLabelRow);
+    wandRow.appendChild(this.wandSwitch);
+    advBody.appendChild(wandRow);
 
     const wandBar = el('div', 'wand-bar');
-    wandBar.appendChild(el('span', 'wand-hint', 'Click MPR to pick tissue · Alt+click to exclude'));
+    wandBar.appendChild(el('span', 'meta-note', 'Click to include · Alt+click to exclude'));
     const clearWandBtn = el('button', 'btn btn--micro', 'Clear');
     clearWandBtn.type = 'button';
-    clearWandBtn.title = 'Clear Tissue Wand prototypes';
     clearWandBtn.addEventListener('click', () => this.callbacks.onClearWand());
     wandBar.appendChild(clearWandBtn);
-    wandGroup.appendChild(wandBar);
+    advBody.appendChild(wandBar);
 
     this.wandStatusEl = el('div', 'wand-status is-hidden', 'Positive set');
-    wandGroup.appendChild(this.wandStatusEl);
+    advBody.appendChild(this.wandStatusEl);
 
     this.wandSpecificitySlider = this.createSlider(
-      'Specificity',
+      'Wand specificity',
       0.05,
       0.95,
       0.01,
@@ -1164,46 +1241,33 @@ export class AppShell {
           wand: { ...this.params.wand, specificity: v },
         }),
     );
-    wandGroup.appendChild(this.wandSpecificitySlider.input.closest('.field')!);
+    advBody.appendChild(this.wandSpecificitySlider.input.closest('.field')!);
 
     const wandGlassRow = el('div', 'field__row');
-    wandGlassRow.appendChild(el('span', 'field__name', 'Glass Context'));
+    wandGlassRow.appendChild(el('span', 'field__name', 'Wand glass context'));
     this.wandGlassSwitch = this.createSwitch(this.params.wand.glassContext, (checked) => {
       this.callbacks.onParamsChange({
         wand: { ...this.params.wand, glassContext: checked },
       });
     });
     wandGlassRow.appendChild(this.wandGlassSwitch);
-    wandGroup.appendChild(wandGlassRow);
+    advBody.appendChild(wandGlassRow);
 
-    wandSection.appendChild(wandGroup);
-    spectraPanel.appendChild(wandSection);
-
-    // 3. 3D Geometry Spectra (Hessian)
-    const geomSection = el('section', 'inspector__section');
-    const geomGroup = el('div', 'spectra-group');
-    const geomLabel = el('div', 'inspector__label', '3D Geometry Spectra (Hessian)');
-    geomLabel.style.marginBottom = '0';
-    geomGroup.appendChild(geomLabel);
-
-    const geomChips = el('div', 'tissue-chips');
+    // 3D Hessian Geometry Boost
+    const geomChips = el('div', 'preset-grid');
     const geomChipDefs: Array<{
       key: 'vesselness' | 'sheetness' | 'blobness' | 'edgeGlass';
       label: string;
-      color: string;
       defaultOn: number;
     }> = [
-      { key: 'vesselness', label: 'Vessels', color: '#e8483c', defaultOn: 0.85 },
-      { key: 'sheetness', label: 'Sheets', color: '#c495b4', defaultOn: 0.8 },
-      { key: 'blobness', label: 'Nodules', color: '#f5bd38', defaultOn: 0.85 },
-      { key: 'edgeGlass', label: 'Edge Glass', color: '#6ec2d8', defaultOn: 0.75 },
+      { key: 'vesselness', label: 'Vessels', defaultOn: 0.85 },
+      { key: 'sheetness', label: 'Sheets', defaultOn: 0.8 },
+      { key: 'blobness', label: 'Nodules', defaultOn: 0.85 },
+      { key: 'edgeGlass', label: 'Edges', defaultOn: 0.75 },
     ];
     for (const def of geomChipDefs) {
-      const btn = el('button', 'tissue-chip');
+      const btn = el('button', 'preset-btn', def.label);
       btn.type = 'button';
-      btn.style.setProperty('--chip-color', def.color);
-      btn.appendChild(el('span', 'tissue-chip__dot'));
-      btn.appendChild(document.createTextNode(def.label));
       btn.addEventListener('click', () => {
         const cur = this.params.geometryBoost[def.key];
         this.callbacks.onParamsChange({
@@ -1216,15 +1280,7 @@ export class AppShell {
       geomChips.appendChild(btn);
       this.geomChipBtns.set(def.key, btn);
     }
-    const geomResetBtn = el('button', 'tissue-chip', 'Reset');
-    geomResetBtn.type = 'button';
-    geomResetBtn.addEventListener('click', () => {
-      this.callbacks.onParamsChange({
-        geometryBoost: { vesselness: 0, sheetness: 0, blobness: 0, edgeGlass: 0 },
-      });
-    });
-    geomChips.appendChild(geomResetBtn);
-    geomGroup.appendChild(geomChips);
+    advBody.appendChild(geomChips);
 
     this.geomVesselSlider = this.createSlider(
       'Vesselness',
@@ -1238,7 +1294,7 @@ export class AppShell {
           geometryBoost: { ...this.params.geometryBoost, vesselness: v },
         }),
     );
-    geomGroup.appendChild(this.geomVesselSlider.input.closest('.field')!);
+    advBody.appendChild(this.geomVesselSlider.input.closest('.field')!);
 
     this.geomSheetSlider = this.createSlider(
       'Sheetness',
@@ -1252,7 +1308,7 @@ export class AppShell {
           geometryBoost: { ...this.params.geometryBoost, sheetness: v },
         }),
     );
-    geomGroup.appendChild(this.geomSheetSlider.input.closest('.field')!);
+    advBody.appendChild(this.geomSheetSlider.input.closest('.field')!);
 
     this.geomBlobSlider = this.createSlider(
       'Blobness',
@@ -1266,10 +1322,10 @@ export class AppShell {
           geometryBoost: { ...this.params.geometryBoost, blobness: v },
         }),
     );
-    geomGroup.appendChild(this.geomBlobSlider.input.closest('.field')!);
+    advBody.appendChild(this.geomBlobSlider.input.closest('.field')!);
 
     this.geomEdgeGlassSlider = this.createSlider(
-      'Edge Glass',
+      'Edge glass',
       0,
       1,
       0.01,
@@ -1280,207 +1336,111 @@ export class AppShell {
           geometryBoost: { ...this.params.geometryBoost, edgeGlass: v },
         }),
     );
-    geomGroup.appendChild(this.geomEdgeGlassSlider.input.closest('.field')!);
+    advBody.appendChild(this.geomEdgeGlassSlider.input.closest('.field')!);
 
-    geomSection.appendChild(geomGroup);
-    spectraPanel.appendChild(geomSection);
+    this.advancedDetailsEl.appendChild(advBody);
+    advSection.appendChild(this.advancedDetailsEl);
+    viewPanel.appendChild(advSection);
 
-    this.tabPanels.set('spectra', spectraPanel);
-    railBody.appendChild(spectraPanel);
+    this.tabPanels.set('view', viewPanel);
+    railBody.appendChild(viewPanel);
 
-    // -------------------------------------------------------------------------
-    // Tab 2: Optics (Lighting, Render Engine & Clipping)
-    // -------------------------------------------------------------------------
-    const opticsPanel = el('div', 'inspector-panel is-hidden');
-    opticsPanel.setAttribute('role', 'tabpanel');
+    // =========================================================================
+    // Tab 2: Analysis (Verified Case Metadata, 1-Click Seed Lesion + RECIST,
+    //        Structures/PET Fusion & Client-Side Anatomy AI)
+    // =========================================================================
+    const analysisPanel = el('div', 'inspector-panel is-hidden');
+    analysisPanel.setAttribute('role', 'tabpanel');
 
-    // Render Engine & Denoiser
-    const renderSection = el('section', 'inspector__section');
-    renderSection.appendChild(el('div', 'inspector__label', 'Engine'));
+    // 1. Verified Case Summary (strictly unmodified TCIA / GDC metadata)
+    this.caseMetaSectionEl = el('section', 'inspector__section is-hidden');
+    const metaHeader = el('div', 'inspector__label');
+    metaHeader.appendChild(el('span', undefined, 'Case Summary'));
+    this.caseMetaSourceEl = el('span', 'meta-source');
+    metaHeader.appendChild(this.caseMetaSourceEl);
+    this.caseMetaSectionEl.appendChild(metaHeader);
+    this.caseMetaGridEl = el('dl', 'case-meta-grid');
+    this.caseMetaSectionEl.appendChild(this.caseMetaGridEl);
+    analysisPanel.appendChild(this.caseMetaSectionEl);
 
-    const modeField = el('div', 'field');
-    const modeSeg = el('div', 'segmented');
-    modeSeg.style.width = '100%';
-    const modes: Array<{ id: RenderParams['renderMode']; label: string }> = [
-      { id: 'pathtrace', label: 'Path Trace' },
-      { id: 'dvr', label: 'DVR' },
-      { id: 'mip', label: 'MIP' },
-    ];
-    for (const m of modes) {
-      const btn = el('button', 'segmented__item', m.label);
-      btn.type = 'button';
-      btn.addEventListener('click', () => {
-        this.callbacks.onParamsChange({ renderMode: m.id });
-      });
-      modeSeg.appendChild(btn);
-      this.renderModeBtns.set(m.id, btn);
-    }
-    modeField.appendChild(modeSeg);
-    renderSection.appendChild(modeField);
+    // 2. Lesion Measurement & 1-Click Interactive Seed
+    const lesionSection = el('section', 'inspector__section');
+    lesionSection.appendChild(el('div', 'inspector__label', 'Lesion Measurement'));
 
-    const denoiserRow = el('div', 'field__row');
-    denoiserRow.appendChild(el('span', 'field__name', 'SVGF Denoiser'));
-    this.denoiserSwitch = this.createSwitch(this.params.denoiserEnabled, (checked) => {
-      this.callbacks.onParamsChange({ denoiserEnabled: checked });
+    const lesionActions = el('div', 'path-actions');
+    this.seedLesionBtn = el('button', 'btn btn--accent path-btn-primary', 'Seed Lesion (Click Slice)');
+    this.seedLesionBtn.type = 'button';
+    this.seedLesionBtn.title = 'Click directly on a lesion in any 2D MPR slice to segment in 3D and measure axial RECIST 1.1';
+    this.seedLesionBtn.setAttribute('aria-pressed', 'false');
+    this.seedLesionBtn.addEventListener('click', () => {
+      this.setSeedMode(!this.seedModeActive);
+      this.callbacks.onToggleSeedMode(this.seedModeActive);
     });
-    denoiserRow.appendChild(this.denoiserSwitch);
-    renderSection.appendChild(denoiserRow);
-    opticsPanel.appendChild(renderSection);
+    lesionActions.appendChild(this.seedLesionBtn);
 
-    // Lighting & Volume Optics
-    const lightSection = el('section', 'inspector__section');
-    lightSection.appendChild(el('div', 'inspector__label', 'Optics'));
+    this.pathFocusBtn = el('button', 'btn path-btn-secondary is-hidden', 'Cutaway');
+    this.pathFocusBtn.type = 'button';
+    this.pathFocusBtn.title = 'Toggle surgical Quad cutaway through lesion centroid';
+    this.pathFocusBtn.addEventListener('click', () => {
+      this.callbacks.onFocusPathologyTumor();
+    });
+    lesionActions.appendChild(this.pathFocusBtn);
 
-    this.densitySlider = this.createSlider(
-      'Density',
-      0.01,
-      0.3,
-      0.005,
-      this.params.densityScale,
-      (v) => v.toFixed(3),
-      (v) => this.callbacks.onParamsChange({ densityScale: v }),
+    this.pathExpertBtn = el('button', 'btn path-btn-secondary is-hidden', 'Expert SEG');
+    this.pathExpertBtn.type = 'button';
+    this.pathExpertBtn.title = 'Switch to ground-truth clinical DICOM-SEG contours';
+    this.pathExpertBtn.addEventListener('click', () => {
+      this.callbacks.onRestoreExpertSeg();
+    });
+    lesionActions.appendChild(this.pathExpertBtn);
+    lesionSection.appendChild(lesionActions);
+
+    this.seedHintEl = el(
+      'div',
+      'meta-note is-hidden',
+      'Click inside a lesion on Axial, Coronal, or Sagittal MPR to isolate it in 3D.',
     );
-    lightSection.appendChild(this.densitySlider.input.closest('.field')!);
+    lesionSection.appendChild(this.seedHintEl);
 
-    this.exposureSlider = this.createSlider(
-      'Exposure',
-      0.2,
-      3.0,
-      0.05,
-      this.params.exposure,
-      (v) => v.toFixed(2),
-      (v) => this.callbacks.onParamsChange({ exposure: v }),
+    this.pathSummaryEl = el('div', 'lesion-readout is-hidden');
+    lesionSection.appendChild(this.pathSummaryEl);
+
+    // Collapsible Experimental Candidate Screening from Clinical Note
+    const noteDetails = el('details', 'disclosure');
+    noteDetails.appendChild(
+      el('summary', 'disclosure__summary', 'Screen from clinical note (Experimental)'),
     );
-    lightSection.appendChild(this.exposureSlider.input.closest('.field')!);
+    const noteBody = el('div', 'disclosure__body');
+    this.pathSourceEl = el('span', 'is-hidden', '');
+    this.pathTextarea = el('textarea', 'path-textarea');
+    this.pathTextarea.rows = 3;
+    this.pathTextarea.spellcheck = false;
+    this.pathTextarea.placeholder =
+      'Enter clinical or radiology note (e.g. "Right upper lobe lung mass, 5 cm")...';
+    this.pathTextarea.setAttribute('aria-label', 'Clinical screening note');
+    this.pathTextarea.addEventListener('input', () => {
+      this.renderPathologyChips(this.pathTextarea.value);
+    });
+    noteBody.appendChild(this.pathTextarea);
 
-    this.brdfSlider = this.createSlider(
-      'Surface BRDF',
-      0,
-      1,
-      0.02,
-      this.params.brdfWeight,
-      (v) => `${Math.round(v * 100)}%`,
-      (v) => this.callbacks.onParamsChange({ brdfWeight: v }),
-    );
-    lightSection.appendChild(this.brdfSlider.input.closest('.field')!);
+    this.pathChipsEl = el('div', 'path-chips is-hidden');
+    noteBody.appendChild(this.pathChipsEl);
 
-    this.lightAzimuthSlider = this.createSlider(
-      'Light Azimuth',
-      -180,
-      180,
-      1,
-      this.params.lightAzimuthDeg,
-      (v) => `${Math.round(v)}°`,
-      (v) => this.callbacks.onParamsChange({ lightAzimuthDeg: v }),
-    );
-    lightSection.appendChild(this.lightAzimuthSlider.input.closest('.field')!);
-    opticsPanel.appendChild(lightSection);
+    this.pathIsolateBtn = el('button', 'btn', 'Run Candidate Screening');
+    this.pathIsolateBtn.type = 'button';
+    this.pathIsolateBtn.style.width = '100%';
+    this.pathIsolateBtn.addEventListener('click', () => {
+      this.callbacks.onRunPathologyIsolation(this.pathTextarea.value);
+    });
+    noteBody.appendChild(this.pathIsolateBtn);
+    noteDetails.appendChild(noteBody);
+    lesionSection.appendChild(noteDetails);
+    analysisPanel.appendChild(lesionSection);
 
-    // Clip Box
-    const clipSection = el('section', 'inspector__section');
-    clipSection.appendChild(el('div', 'inspector__label', 'Clip Box'));
-
-    this.clipXSlider = this.createSlider(
-      'X',
-      0.05,
-      1,
-      0.01,
-      this.params.clipBox.max[0],
-      (v) => `${Math.round(v * 100)}%`,
-      (v) =>
-        this.callbacks.onParamsChange({
-          clipBox: {
-            min: [...this.params.clipBox.min] as [number, number, number],
-            max: [v, this.params.clipBox.max[1], this.params.clipBox.max[2]],
-          },
-        }),
-    );
-    clipSection.appendChild(this.clipXSlider.input.closest('.field')!);
-
-    this.clipYSlider = this.createSlider(
-      'Y',
-      0.05,
-      1,
-      0.01,
-      this.params.clipBox.max[1],
-      (v) => `${Math.round(v * 100)}%`,
-      (v) =>
-        this.callbacks.onParamsChange({
-          clipBox: {
-            min: [...this.params.clipBox.min] as [number, number, number],
-            max: [this.params.clipBox.max[0], v, this.params.clipBox.max[2]],
-          },
-        }),
-    );
-    clipSection.appendChild(this.clipYSlider.input.closest('.field')!);
-
-    this.clipZSlider = this.createSlider(
-      'Z',
-      0.05,
-      1,
-      0.01,
-      this.params.clipBox.max[2],
-      (v) => `${Math.round(v * 100)}%`,
-      (v) =>
-        this.callbacks.onParamsChange({
-          clipBox: {
-            min: [...this.params.clipBox.min] as [number, number, number],
-            max: [this.params.clipBox.max[0], this.params.clipBox.max[1], v],
-          },
-        }),
-    );
-    clipSection.appendChild(this.clipZSlider.input.closest('.field')!);
-    opticsPanel.appendChild(clipSection);
-
-    // MPR Slab
-    const slabSection = el('section', 'inspector__section');
-    slabSection.appendChild(el('div', 'inspector__label', 'MPR Slab'));
-
-    const blendField = el('div', 'field');
-    const blendSeg = el('div', 'segmented');
-    blendSeg.style.width = '100%';
-    const blendModes: Array<{ id: RenderParams['mprBlendMode']; label: string }> = [
-      { id: 'slice', label: 'Slice' },
-      { id: 'mip', label: 'MIP' },
-      { id: 'minip', label: 'MinIP' },
-    ];
-    for (const bm of blendModes) {
-      const btn = el('button', 'segmented__item', bm.label);
-      btn.type = 'button';
-      btn.addEventListener('click', () => {
-        this.callbacks.onParamsChange({ mprBlendMode: bm.id });
-      });
-      blendSeg.appendChild(btn);
-      this.mprBlendBtns.set(bm.id, btn);
-    }
-    blendField.appendChild(blendSeg);
-    slabSection.appendChild(blendField);
-
-    this.mprSlabSlider = this.createSlider(
-      'Slab mm',
-      0,
-      30,
-      0.5,
-      this.params.mprSlabMm,
-      (v) => `${v.toFixed(1)} mm`,
-      (v) => this.callbacks.onParamsChange({ mprSlabMm: v }),
-    );
-    slabSection.appendChild(this.mprSlabSlider.input.closest('.field')!);
-    opticsPanel.appendChild(slabSection);
-
-    this.tabPanels.set('optics', opticsPanel);
-    railBody.appendChild(opticsPanel);
-
-    // -------------------------------------------------------------------------
-    // Tab 3: Fusion (Dynamic PET-CT & Segmentation)
-    // -------------------------------------------------------------------------
-    const fusionPanel = el('div', 'inspector-panel is-hidden');
-    fusionPanel.setAttribute('role', 'tabpanel');
-
-    // PET Section (shown only when activePet !== null)
+    // 3. PET Fusion Section (shown only when activePet !== null)
     this.petSectionEl = el('section', 'inspector__section is-hidden');
     const petLabelRow = el('div', 'inspector__label');
-    petLabelRow.appendChild(el('span', undefined, 'PET Emission'));
+    petLabelRow.appendChild(el('span', undefined, 'PET Fusion (SUVbw)'));
     this.petSwitch = this.createSwitch(this.params.petEnabled, (checked) => {
       this.callbacks.onParamsChange({ petEnabled: checked });
     });
@@ -1499,7 +1459,7 @@ export class AppShell {
     this.petSectionEl.appendChild(this.petOpacitySlider.input.closest('.field')!);
 
     this.petSuvMinSlider = this.createSlider(
-      'SUV Min',
+      'SUV min',
       0,
       10,
       0.1,
@@ -1510,7 +1470,7 @@ export class AppShell {
     this.petSectionEl.appendChild(this.petSuvMinSlider.input.closest('.field')!);
 
     this.petSuvMaxSlider = this.createSlider(
-      'SUV Max',
+      'SUV max',
       1,
       30,
       0.5,
@@ -1521,7 +1481,6 @@ export class AppShell {
     this.petSectionEl.appendChild(this.petSuvMaxSlider.input.closest('.field')!);
 
     const qibaRow = el('div', 'qiba-row');
-
     const weightField = el('div', 'field');
     weightField.appendChild(el('span', 'field__name', 'Weight kg'));
     this.petWeightInput = this.createNumberInput('70', '0.5', '10', '300');
@@ -1555,14 +1514,14 @@ export class AppShell {
     this.petWarningEl = el('div', 'error-banner is-hidden');
     this.petWarningEl.style.marginTop = '8px';
     this.petWarningEl.style.padding = '6px 8px';
-    this.petWarningEl.style.fontSize = '10px';
+    this.petWarningEl.style.fontSize = '11px';
     this.petSectionEl.appendChild(this.petWarningEl);
-    fusionPanel.appendChild(this.petSectionEl);
+    analysisPanel.appendChild(this.petSectionEl);
 
-    // Segmentation Section (shown only when activeSeg !== null)
+    // 4. Structures & Lesions (shown when activeSeg !== null)
     this.segSectionEl = el('section', 'inspector__section is-hidden');
     const segLabelRow = el('div', 'inspector__label');
-    segLabelRow.appendChild(el('span', undefined, 'Segmentation'));
+    segLabelRow.appendChild(el('span', undefined, 'Structures & Lesions'));
     this.segSwitch = this.createSwitch(this.params.segEnabled, (checked) => {
       this.callbacks.onParamsChange({ segEnabled: checked });
     });
@@ -1575,24 +1534,72 @@ export class AppShell {
 
     this.segListEl = el('div', 'seg-list');
     this.segSectionEl.appendChild(this.segListEl);
-    fusionPanel.appendChild(this.segSectionEl);
+    analysisPanel.appendChild(this.segSectionEl);
 
-    // Quiet empty note when neither PET nor SEG is loaded
-    this.fusionEmptyEl = el(
-      'div',
-      'inspector__empty',
-      'No PET or segmentation series in this study.',
-    );
-    fusionPanel.appendChild(this.fusionEmptyEl);
+    this.fusionEmptyEl = el('div', 'is-hidden');
 
-    this.tabPanels.set('fusion', fusionPanel);
-    railBody.appendChild(fusionPanel);
+    // 5. Client-Side Anatomy AI
+    const autoSection = el('section', 'inspector__section');
+    autoSection.appendChild(el('div', 'inspector__label', 'Anatomy AI'));
+
+    this.autoBrainBtn = el('button', 'auto-anatomy-btn is-hidden');
+    this.autoBrainBtn.type = 'button';
+    this.autoBrainBtn.title = 'Run in-browser WebGPU MeshNet-18 brain parcellation';
+    this.autoBrainBtn.appendChild(el('span', 'auto-anatomy-btn__dot'));
+    this.autoBrainBtnText = el('span', 'auto-anatomy-btn__text', 'Brain Parcellation (18)');
+    this.autoBrainBtn.appendChild(this.autoBrainBtnText);
+    this.autoBrainBtn.addEventListener('click', () => {
+      if (!this.autoAnatomyRunning) {
+        this.callbacks.onRunAutoAnatomy('brain');
+      }
+    });
+    autoSection.appendChild(this.autoBrainBtn);
+
+    this.autoCtRowEl = el('div', 'auto-btn-row');
+    this.autoCtFastBtn = el('button', 'auto-anatomy-btn auto-anatomy-btn--secondary');
+    this.autoCtFastBtn.type = 'button';
+    this.autoCtFastBtn.title = 'Fast CT compartment mask and table removal';
+    this.autoCtFastBtnText = el('span', 'auto-anatomy-btn__text', 'Fast CT Mask');
+    this.autoCtFastBtn.appendChild(this.autoCtFastBtnText);
+    this.autoCtFastBtn.addEventListener('click', () => {
+      if (!this.autoAnatomyRunning) {
+        this.callbacks.onRunAutoAnatomy('ct-fast');
+      }
+    });
+
+    this.autoCtDeepBtn = el('button', 'auto-anatomy-btn');
+    this.autoCtDeepBtn.type = 'button';
+    this.autoCtDeepBtn.title = 'TotalSegmentator 3 mm WebGPU ONNX multi-organ segmentation';
+    this.autoCtDeepBtn.appendChild(el('span', 'auto-anatomy-btn__dot'));
+    this.autoCtDeepBtnText = el('span', 'auto-anatomy-btn__text', 'CT Organs (104)');
+    this.autoCtDeepBtn.appendChild(this.autoCtDeepBtnText);
+    this.autoCtDeepBtn.addEventListener('click', () => {
+      if (!this.autoAnatomyRunning) {
+        this.callbacks.onRunAutoAnatomy('ct-deep');
+      }
+    });
+
+    this.autoCtRowEl.appendChild(this.autoCtFastBtn);
+    this.autoCtRowEl.appendChild(this.autoCtDeepBtn);
+    autoSection.appendChild(this.autoCtRowEl);
+
+    this.autoAnatomyReadyEl = el('div', 'auto-anatomy-ready is-hidden');
+    this.autoSummaryEl = el('div', 'meta-note is-hidden');
+    this.autoAnatomyReadyEl.appendChild(this.autoSummaryEl);
+    this.autoAnatomyReadyEl.appendChild(this.createMaskModeControl(this.layersMaskModeBtns));
+    this.smartPresetsEl = el('div', 'preset-grid');
+    this.autoAnatomyReadyEl.appendChild(this.smartPresetsEl);
+    autoSection.appendChild(this.autoAnatomyReadyEl);
+    analysisPanel.appendChild(autoSection);
+
+    this.tabPanels.set('analysis', analysisPanel);
+    railBody.appendChild(analysisPanel);
 
     rail.appendChild(railBody);
     this.shellEl.appendChild(rail);
 
     // =========================================================================
-    // Whisper-Quiet 24px Bottom Telemetry Bar
+    // Quiet 24px Bottom Readout Bar (GPU diagnostics hidden by default)
     // =========================================================================
     const telemetry = el('footer', 'telemetry');
 
@@ -1600,14 +1607,14 @@ export class AppShell {
     this.telHintEl = el(
       'span',
       'telemetry__hint',
-      'Orbit: drag · Cutaway: Space · Cases: K · Cinema: I',
+      'Drag to orbit · Scroll to slice · Right-drag W/L · Space cutaway',
     );
     this.telProbeEl = el('span', 'telemetry__probe is-hidden');
     telLeft.appendChild(this.telHintEl);
     telLeft.appendChild(this.telProbeEl);
     telemetry.appendChild(telLeft);
 
-    this.telRightEl = el('div', 'telemetry__right', '0 spp · 0 fps · WebGPU');
+    this.telRightEl = el('div', 'telemetry__right is-hidden', '');
     telemetry.appendChild(this.telRightEl);
 
     this.shellEl.appendChild(telemetry);
@@ -1803,14 +1810,16 @@ export class AppShell {
       mprCrosshairUvw: [...params.mprCrosshairUvw] as [number, number, number],
     };
 
-    // Cutaway quick-dock
+    // Cutaway controls
     for (const [mode, btn] of this.cutawayBtns) {
       const active = mode === params.cutawayMode;
       btn.setAttribute('aria-pressed', String(active));
       btn.classList.toggle('is-active', active);
     }
-    this.cutFaceBtn.setAttribute('aria-pressed', String(params.cutPlaneShading));
-    this.cutFaceBtn.classList.toggle('is-active', params.cutPlaneShading);
+    this.cutFaceSwitch.setAttribute('aria-checked', String(params.cutPlaneShading));
+
+    // Clinical Axial WL/WW readout
+    this.axialWlBadgeEl.textContent = `W ${Math.round(params.mprWindowWidth)} · L ${Math.round(params.mprWindowCenter)}`;
 
     // Render mode
     for (const [mode, btn] of this.renderModeBtns) {
@@ -1971,15 +1980,16 @@ export class AppShell {
       this.telHintEl.classList.remove('is-hidden');
     }
 
-    // Right side: low-glare muted mono telemetry (compact on mobile to avoid overflow)
-    if (isMobileViewport()) {
-      this.telRightEl.textContent = `${telemetry.sampleCount} spp · ${telemetry.fps.toFixed(0)} fps · ${telemetry.vramMB.toFixed(0)} MB`;
-    } else {
-      const gpu = telemetry.gpuBackend || 'WebGPU';
-      this.telRightEl.textContent = `${telemetry.sampleCount} spp · ${telemetry.fps.toFixed(0)} fps · ${telemetry.vramMB.toFixed(0)} MB · ${telemetry.activeBricks}/${telemetry.totalBricks} bricks · ${gpu}`;
+    // Right side: GPU diagnostics (hidden by default unless enabled in ··· menu)
+    if (this.showGpuDiagnostics) {
+      if (isMobileViewport()) {
+        this.telRightEl.textContent = `${telemetry.sampleCount} spp · ${telemetry.fps.toFixed(0)} fps · ${telemetry.vramMB.toFixed(0)} MB`;
+      } else {
+        const gpu = telemetry.gpuBackend || 'WebGPU';
+        this.telRightEl.textContent = `${telemetry.sampleCount} spp · ${telemetry.fps.toFixed(0)} fps · ${telemetry.vramMB.toFixed(0)} MB · ${telemetry.activeBricks}/${telemetry.totalBricks} bricks · ${gpu}`;
+      }
+      this.setBadgePair(this.sppBadgeEl, String(telemetry.sampleCount), ' spp');
     }
-
-    this.setBadgePair(this.sppBadgeEl, String(telemetry.sampleCount), ' spp');
 
     if (sliceIndices) {
       this.setBadgePair(this.sliceBadges.axial, String(sliceIndices.axial[0]), ` / ${sliceIndices.axial[1]}`);
@@ -2029,11 +2039,164 @@ export class AppShell {
   setHidePhi(hide: boolean): void {
     this.hidePhi = hide;
     this.hidePhiBtn.classList.toggle('is-active', hide);
-    this.hidePhiBtn.setAttribute('aria-pressed', String(hide));
-    this.hidePhiBtn.textContent = hide ? 'PHI Hidden' : 'Hide PHI';
+    this.hidePhiBtn.setAttribute('aria-checked', String(hide));
+    this.hidePhiBtn.textContent = hide ? '✓ Hide patient ID' : 'Hide patient ID';
     if (this.rawStudyTitle !== 'Select Case') {
       this.studyPillNameEl.textContent = hide ? 'ANONYMIZED' : this.rawStudyTitle;
     }
+  }
+
+  setGpuDiagnosticsVisible(visible: boolean): void {
+    this.showGpuDiagnostics = visible;
+    this.diagnosticsMenuBtn.classList.toggle('is-active', visible);
+    this.diagnosticsMenuBtn.setAttribute('aria-checked', String(visible));
+    this.diagnosticsMenuBtn.textContent = visible ? '✓ GPU diagnostics' : 'GPU diagnostics';
+    this.telRightEl.classList.toggle('is-hidden', !visible);
+    this.sppBadgeEl.classList.toggle('is-hidden', !visible);
+  }
+
+  setSeedMode(enabled: boolean): void {
+    this.seedModeActive = enabled;
+    this.seedLesionBtn.classList.toggle('is-active', enabled);
+    this.seedLesionBtn.setAttribute('aria-pressed', String(enabled));
+    this.seedLesionBtn.textContent = enabled ? 'Click Lesion on Slice...' : 'Seed Lesion (Click Slice)';
+    this.seedHintEl.classList.toggle('is-hidden', !enabled);
+  }
+
+  setCaseMetadata(rows: Array<{ label: string; value: string }>, sourceCitation?: string): void {
+    this.caseMetaGridEl.textContent = '';
+    if (!rows.length) {
+      this.caseMetaSectionEl.classList.add('is-hidden');
+      return;
+    }
+    this.caseMetaSourceEl.textContent = sourceCitation || '';
+    for (const row of rows) {
+      this.caseMetaGridEl.appendChild(el('dt', 'case-meta__k', row.label));
+      this.caseMetaGridEl.appendChild(el('dd', 'case-meta__v', row.value));
+    }
+    this.caseMetaSectionEl.classList.remove('is-hidden');
+  }
+
+  /**
+   * Update calibrated physical mm scale bar and optional RECIST 1.1 axial calipers
+   * directly over the Axial MPR canvas using exact WebGPU projection geometry.
+   */
+  updateAxialOverlay(
+    projection: AxialDisplayProjection | null,
+    caliper: AxialRecistCaliper | null,
+    currentAxialW: number,
+  ): void {
+    const scaleWrap = this.axialScaleBarEl.parentElement;
+    if (!projection || projection.pixelsPerMm <= 0) {
+      scaleWrap?.classList.add('is-hidden');
+      this.axialCaliperSvg.textContent = '';
+      return;
+    }
+
+    // Choose clean clinical scale length (10, 20, 50, or 100 mm) fitting ~40-90 px
+    const candidates = [10, 20, 50, 100];
+    let bestMm = 50;
+    for (const mm of candidates) {
+      const px = mm * projection.pixelsPerMm;
+      if (px >= 34 && px <= 96) {
+        bestMm = mm;
+        break;
+      }
+    }
+    const barPx = Math.max(20, Math.min(110, Math.round(bestMm * projection.pixelsPerMm)));
+    this.axialScaleBarEl.style.width = `${barPx}px`;
+    this.axialScaleLabelEl.textContent = `${bestMm} mm`;
+    scaleWrap?.classList.remove('is-hidden');
+
+    // Render RECIST 1.1 axial calipers when viewing near the maximal axial lesion slice
+    this.axialCaliperSvg.textContent = '';
+    if (!caliper || Math.abs(currentAxialW - caliper.sliceW) > 0.045) {
+      return;
+    }
+
+    this.axialCaliperSvg.setAttribute(
+      'viewBox',
+      `0 0 ${projection.widthPx} ${projection.heightPx}`,
+    );
+    const ns = 'http://www.w3.org/2000/svg';
+    const [lx1, ly1] = projection.uvToPx(caliper.longStartUv[0], caliper.longStartUv[1]);
+    const [lx2, ly2] = projection.uvToPx(caliper.longEndUv[0], caliper.longEndUv[1]);
+    const [sx1, sy1] = projection.uvToPx(caliper.shortStartUv[0], caliper.shortStartUv[1]);
+    const [sx2, sy2] = projection.uvToPx(caliper.shortEndUv[0], caliper.shortEndUv[1]);
+
+    const mkLine = (
+      x1: number,
+      y1: number,
+      x2: number,
+      y2: number,
+      stroke: string,
+      dashed = false,
+    ) => {
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('x1', x1.toFixed(1));
+      line.setAttribute('y1', y1.toFixed(1));
+      line.setAttribute('x2', x2.toFixed(1));
+      line.setAttribute('y2', y2.toFixed(1));
+      line.setAttribute('stroke', stroke);
+      line.setAttribute('stroke-width', '1.4');
+      if (dashed) line.setAttribute('stroke-dasharray', '3 2.5');
+      this.axialCaliperSvg.appendChild(line);
+    };
+
+    const mkDot = (cx: number, cy: number, fill: string) => {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', cx.toFixed(1));
+      c.setAttribute('cy', cy.toFixed(1));
+      c.setAttribute('r', '2.2');
+      c.setAttribute('fill', fill);
+      this.axialCaliperSvg.appendChild(c);
+    };
+
+    mkLine(sx1, sy1, sx2, sy2, 'rgba(110, 194, 216, 0.85)', true);
+    mkLine(lx1, ly1, lx2, ly2, 'rgba(240, 108, 114, 0.95)', false);
+    mkDot(lx1, ly1, '#f06c72');
+    mkDot(lx2, ly2, '#f06c72');
+
+    // Clean tabular RECIST label next to caliper
+    const labelText = `${Math.round(caliper.longMm)}×${Math.round(caliper.shortMm)} mm`;
+    const tx = Math.min(projection.widthPx - 74, Math.max(8, Math.max(lx1, lx2) + 8));
+    const ty = Math.min(projection.heightPx - 24, Math.max(20, Math.min(ly1, ly2) - 4));
+
+    const bg = document.createElementNS(ns, 'rect');
+    bg.setAttribute('x', String(tx - 4));
+    bg.setAttribute('y', String(ty - 11));
+    bg.setAttribute('width', String(labelText.length * 6.4 + 8));
+    bg.setAttribute('height', '15');
+    bg.setAttribute('rx', '3');
+    bg.setAttribute('fill', 'rgba(6, 7, 10, 0.82)');
+    bg.setAttribute('stroke', 'rgba(240, 108, 114, 0.45)');
+    bg.setAttribute('stroke-width', '0.8');
+    this.axialCaliperSvg.appendChild(bg);
+
+    const txt = document.createElementNS(ns, 'text');
+    txt.setAttribute('x', String(tx));
+    txt.setAttribute('y', String(ty));
+    txt.setAttribute('fill', 'rgba(255, 255, 255, 0.92)');
+    txt.setAttribute('font-family', 'IBM Plex Mono, monospace');
+    txt.setAttribute('font-size', '10');
+    txt.textContent = labelText;
+    this.axialCaliperSvg.appendChild(txt);
+  }
+
+  public getActiveRecistCaliper(): AxialRecistCaliper | null {
+    if (!this.activeSegLabels || this.activeSegLabels.length === 0) return null;
+    const preferred =
+      this.activeSegLabels.find((s) =>
+        /(seeded|gtv|tumor|tumour|neoplasm|lesion|enhancing|schwannoma)/i.test(s.name),
+      ) ?? this.activeSegLabels[0];
+    if (!preferred) return null;
+    const vis = this.params.segVisibility[preferred.id] ?? preferred.visible ?? true;
+    if (!vis || !this.params.segEnabled) return null;
+    return this.activeSegMetrics.get(preferred.id)?.recistCaliper ?? null;
+  }
+
+  public switchTab(tab: InspectorTab): void {
+    this.setActiveTab(tab);
   }
 
   isPhiHidden(): boolean {
@@ -2114,7 +2277,7 @@ export class AppShell {
   setPathologyState(state: PathologyUiState): void {
     if (state.running !== undefined) {
       this.pathIsolateBtn.disabled = state.running;
-      this.pathIsolateBtn.textContent = state.running ? 'Isolating...' : 'Isolate Tumor';
+      this.pathIsolateBtn.textContent = state.running ? 'Screening...' : 'Run Candidate Screening';
     }
     if (state.hasCentroid !== undefined) {
       this.pathFocusBtn.classList.toggle('is-hidden', !state.hasCentroid);
@@ -2283,6 +2446,12 @@ export class AppShell {
     this.callbacks.onLayoutChange(this.layout);
   }
 
+  private setMoreMenuOpen(open: boolean): void {
+    this.moreMenuOpen = open;
+    this.moreMenuEl.classList.toggle('is-hidden', !open);
+    this.moreMenuBtn.setAttribute('aria-expanded', String(open));
+  }
+
   private setCaseSheetOpen(open: boolean): void {
     this.caseSheetOpen = open;
     this.caseSheetEl.classList.toggle('is-hidden', !open);
@@ -2301,26 +2470,22 @@ export class AppShell {
   }
 
   private formatRenderMode(mode: RenderParams['renderMode']): string {
-    if (mode === 'pathtrace') return '3D PATH TRACE';
+    if (mode === 'pathtrace') return '3D Volume';
     if (mode === 'dvr') return '3D DVR';
     return '3D MIP';
   }
 
   private renderTissueChips(modality: string): void {
     const chips = modality === 'MR' ? MR_TISSUE_CHIPS : CT_TISSUE_CHIPS;
-    this.tissueChipsEl.innerHTML = '';
+    this.tissueChipsEl.textContent = '';
     this.tissueChipBtns.clear();
 
     for (const chip of chips) {
-      const btn = el('button', 'tissue-chip');
+      const btn = el('button', 'preset-btn', chip.label);
       btn.type = 'button';
-      btn.style.setProperty('--chip-color', chip.color);
       const isActive = this.params.presetId === chip.presetId;
       btn.setAttribute('aria-pressed', String(isActive));
       if (isActive) btn.classList.add('is-active');
-
-      btn.appendChild(el('span', 'tissue-chip__dot'));
-      btn.appendChild(document.createTextNode(chip.label));
 
       btn.addEventListener('click', () => {
         this.callbacks.onSelectPreset(chip.presetId);
@@ -2392,20 +2557,16 @@ export class AppShell {
   }
 
   private renderSmartPresets(): void {
-    this.smartPresetsEl.innerHTML = '';
+    this.smartPresetsEl.textContent = '';
     this.smartPresetBtns.clear();
 
     for (const preset of this.autoAnatomyPresets) {
-      const btn = el('button', 'tissue-chip');
+      const btn = el('button', 'preset-btn', preset.name);
       btn.type = 'button';
       btn.title = preset.subtitle;
-      btn.style.setProperty('--chip-color', preset.dotColor);
       const isActive = preset.id === this.autoAnatomyActivePresetId;
       btn.setAttribute('aria-pressed', String(isActive));
       if (isActive) btn.classList.add('is-active');
-
-      btn.appendChild(el('span', 'tissue-chip__dot'));
-      btn.appendChild(document.createTextNode(preset.name));
 
       btn.addEventListener('click', () => {
         this.callbacks.onApplySmartPreset(preset);
@@ -2659,6 +2820,13 @@ export class AppShell {
         if (this.caseSheetOpen) {
           this.setCaseSheetOpen(false);
         }
+        if (this.moreMenuOpen) {
+          this.setMoreMenuOpen(false);
+        }
+        if (this.seedModeActive) {
+          this.setSeedMode(false);
+          this.callbacks.onToggleSeedMode(false);
+        }
         return;
       }
 
@@ -2679,7 +2847,8 @@ export class AppShell {
         if (this.inspectorCollapsed) {
           this.setInspectorCollapsed(false);
         }
-        this.setActiveTab('layers');
+        this.setActiveTab('view');
+        this.advancedDetailsEl.open = true;
         this.semanticInput.focus();
         this.semanticInput.select();
         return;

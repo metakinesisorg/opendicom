@@ -281,10 +281,16 @@ async function bootstrap(): Promise<void> {
 
     const showcasePath = getShowcasePathologyReport(activeShowcaseId);
     if (showcasePath) {
+      shell.setCaseMetadata(showcasePath.verifiedMetadata, showcasePath.sourceCitation);
       shell.setPathologyReport(showcasePath.reportText, showcasePath.sourceCitation);
-    } else if (!shell.getPathologyReportText().trim()) {
-      shell.setPathologyReport('', 'Paste Report');
+    } else {
+      shell.setCaseMetadata([], '');
+      if (!shell.getPathologyReportText().trim()) {
+        shell.setPathologyReport('', 'Custom Note');
+      }
     }
+    shell.setSeedMode(false);
+    mprRenderer?.setSeedMode(false);
     shell.setPathologyState({
       running: false,
       summary: null,
@@ -398,6 +404,9 @@ async function bootstrap(): Promise<void> {
           },
           onWandSample: (uvw, isNegative) => {
             handleWandSample(uvw, isNegative);
+          },
+          onSeedLesion: (uvw) => {
+            void handleSeedLesionAtUvw(uvw);
           },
         },
       );
@@ -748,6 +757,80 @@ async function bootstrap(): Promise<void> {
     };
   };
 
+  const handleSeedLesionAtUvw = async (seedUvw: Vec3): Promise<void> => {
+    if (!activeCt || !atlas) return;
+    shell.setSeedMode(false);
+    mprRenderer?.setSeedMode(false);
+    shell.setError(null);
+    shell.setLoading('Isolating seeded 3D lesion & measuring axial RECIST 1.1...', 30);
+
+    try {
+      const { segmentLesionFromSeed } = await import('./ai/seedLesionSeg');
+      const result = segmentLesionFromSeed({
+        primaryVolume: activeCt,
+        petVolume: activePet,
+        seedUvw,
+      });
+
+      const ownerStudy = studies.find((s) => s.volumes.some((v) => v.id === activeCt?.id));
+      const expertSeg = ownerStudy
+        ? expertSegByStudyUid.get(ownerStudy.studyInstanceUID) ?? null
+        : null;
+
+      if (ownerStudy) {
+        ownerStudy.volumes = [
+          ...ownerStudy.volumes.filter((v) => !v.id.startsWith('seeded-lesion:')),
+          result.segVolume,
+        ];
+      }
+      activeSeg = result.segVolume;
+      activeSegSource = 'preloaded';
+      lastPathologyCentroidUvw = [...result.centroidUvw] as Vec3;
+
+      atlas.setSegVolume(result.segVolume);
+      ptRenderer?.refreshAtlasBindings();
+      mprRenderer?.rebuildBindGroup();
+
+      if (activeCt.modality === 'MR') {
+        applyPresetToParams('mr-brain-cortex');
+      } else if (activeCt.modality === 'CT') {
+        applyPresetToParams('ct-soft-tissue-mauve');
+      }
+
+      params = {
+        ...params,
+        segEnabled: true,
+        segOpacity: 0.92,
+        segMaskMode: 'glass',
+        segVisibility: { 1: true },
+        segOrganOpacity: { 1: 0.95 },
+        softPosteriorsEnabled: false,
+        cutawayMode: 'none',
+        petEnabled: activePet !== null,
+        mprCrosshairUvw: [...result.centroidUvw] as Vec3,
+      };
+
+      ptRenderer?.updateParams(params);
+      mprRenderer?.setParams(params);
+      shell.updateStudies(studies, activeCt, activePet, activeSeg);
+      shell.updateParams(params);
+      shell.setPathologyState({
+        running: false,
+        summary: result.summary,
+        hasCentroid: result.volumeMl > 0,
+        hasExpertSeg: expertSeg !== null,
+        showingExpertSeg: false,
+      });
+      shell.showToast(result.summary, 3200);
+      mprDirty = true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      shell.setError(`Seeded lesion isolation failed: ${msg}`);
+    } finally {
+      shell.setLoading(null);
+    }
+  };
+
   const handleRunPathologyIsolation = async (rawReport?: string): Promise<void> => {
     if (pathologyRunning || !activeCt || !atlas) return;
     const reportText = (rawReport ?? shell.getPathologyReportText()).trim();
@@ -1073,6 +1156,12 @@ async function bootstrap(): Promise<void> {
     onRunAutoAnatomy: (mode) => {
       void handleRunAutoAnatomy(mode);
     },
+    onToggleSeedMode: (enabled) => {
+      mprRenderer?.setSeedMode(enabled);
+      if (enabled) {
+        shell.showToast('Click directly inside a lesion on any 2D MPR slice');
+      }
+    },
     onRunPathologyIsolation: (reportText) => {
       void handleRunPathologyIsolation(reportText);
     },
@@ -1355,6 +1444,11 @@ async function bootstrap(): Promise<void> {
     if (mprRenderer && currentLayout !== '3d' && mprDirty) {
       mprRenderer.resizeAll();
       mprRenderer.renderAll();
+      shell.updateAxialOverlay(
+        mprRenderer.getAxialDisplayProjection(),
+        shell.getActiveRecistCaliper(),
+        params.mprCrosshairUvw[2],
+      );
       mprDirty = false;
     }
 
@@ -1434,6 +1528,7 @@ async function bootstrap(): Promise<void> {
       shell.updateParams(params);
     },
     runAutoAnatomy: (mode?: AutoAnatomyMode) => handleRunAutoAnatomy(mode),
+    seedLesionAtUvw: (uvw: Vec3) => handleSeedLesionAtUvw(uvw),
     runPathologyIsolation: (reportText?: string) => handleRunPathologyIsolation(reportText),
     focusPathologyTumor: () => handleFocusPathologyTumor(),
     restoreExpertSeg: () => handleRestoreExpertSeg(),

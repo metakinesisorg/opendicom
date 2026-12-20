@@ -1,14 +1,27 @@
 /**
- * Clinical Quantitative Organ & Lesion Volumetrics
- * Computes exact per-segment 3D metrics in a single fast typed-array pass (<15 ms):
+ * Clinical Quantitative Organ & Lesion Volumetrics + Axial RECIST 1.1 / RANO Diameters
+ *
+ * Computes per-segment 3D metrics in a fast typed-array pass:
  *  - Volume (mL / cm^3)
+ *  - True Axial RECIST 1.1 Longest Diameter (mm) & Perpendicular Short-Axis Diameter (mm)
+ *    with exact 2D caliper endpoints on the maximal axial cross-section slice
  *  - Max 3D Bounding Axis Diameter (mm) & Equivalent Spherical Diameter (mm)
- *  - Mean HU / Intensity (when co-registered with CT/MR)
+ *  - Mean HU / Intensity (when co-registered with CT/MR, supporting cross-grid volumes)
  *  - Oncology PET Metrics: SUVmax, SUVmean, and TLG (Total Lesion Glycolysis = mL * SUVmean)
  */
 
 import { mat4Multiply } from '../core/math';
-import type { VolumeData } from '../core/types';
+import type { Vec3, VolumeData } from '../core/types';
+
+export interface AxialRecistCaliper {
+  sliceW: number; // normalized [0..1] Z position of the maximal axial slice
+  longMm: number;
+  shortMm: number;
+  longStartUv: [number, number];
+  longEndUv: [number, number];
+  shortStartUv: [number, number];
+  shortEndUv: [number, number];
+}
 
 export interface SegmentVolumetricStats {
   id: number;
@@ -16,6 +29,11 @@ export interface SegmentVolumetricStats {
   volumeMl: number;
   maxAxisMm: number;
   equivDiameterMm: number;
+  /** True RECIST 1.1 longest axial diameter (mm) on the maximal cross-section slice */
+  recistLongMm: number;
+  /** Maximal perpendicular short-axis diameter (mm) on the same axial slice */
+  recistShortMm: number;
+  recistCaliper: AxialRecistCaliper | null;
   meanScalar: number | null;
   suvMax: number | null;
   suvMean: number | null;
@@ -30,6 +48,169 @@ const metricsCache = new WeakMap<
 
 function clampIdx(v: number, hi: number): number {
   return v < 0 ? 0 : v > hi ? hi : v;
+}
+
+/**
+ * Compute exact 2D convex hull (Andrew's monotone chain) in physical mm coordinates
+ * so longest axial diameter (RECIST 1.1) and perpendicular short axis run in O(B log B)
+ * on boundary pixels only (< 1 ms per lesion).
+ */
+interface Pt2 {
+  xMm: number;
+  yMm: number;
+  u: number;
+  v: number;
+}
+
+function convexHull2D(pts: Pt2[]): Pt2[] {
+  if (pts.length <= 2) return pts;
+  const sorted = pts.slice().sort((a, b) => (a.xMm !== b.xMm ? a.xMm - b.xMm : a.yMm - b.yMm));
+  const cross = (o: Pt2, a: Pt2, b: Pt2) =>
+    (a.xMm - o.xMm) * (b.yMm - o.yMm) - (a.yMm - o.yMm) * (b.xMm - o.xMm);
+
+  const lower: Pt2[] = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+      lower.pop();
+    }
+    lower.push(p);
+  }
+  const upper: Pt2[] = [];
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const p = sorted[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+      upper.pop();
+    }
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+function computeAxialRecistForSegment(
+  segScalars: Float32Array | Int16Array | Uint8Array,
+  dims: Vec3,
+  spacingMm: Vec3,
+  segId: number,
+  bestZ: number,
+): AxialRecistCaliper | null {
+  const [nx, ny, nz] = dims;
+  const [sx, sy] = spacingMm;
+  if (bestZ < 0 || bestZ >= nz) return null;
+
+  const strideZ = nx * ny;
+  const zOff = bestZ * strideZ;
+  const boundary: Pt2[] = [];
+
+  for (let y = 0; y < ny; y++) {
+    const yOff = zOff + y * nx;
+    for (let x = 0; x < nx; x++) {
+      if ((segScalars[yOff + x] | 0) !== segId) continue;
+      const isEdge =
+        x === 0 ||
+        x === nx - 1 ||
+        y === 0 ||
+        y === ny - 1 ||
+        (segScalars[yOff + x - 1] | 0) !== segId ||
+        (segScalars[yOff + x + 1] | 0) !== segId ||
+        (segScalars[yOff + x - nx] | 0) !== segId ||
+        (segScalars[yOff + x + nx] | 0) !== segId;
+      if (isEdge) {
+        boundary.push({
+          xMm: (x + 0.5) * sx,
+          yMm: (y + 0.5) * sy,
+          u: (x + 0.5) / nx,
+          v: (y + 0.5) / ny,
+        });
+      }
+    }
+  }
+
+  if (boundary.length === 0) return null;
+  if (boundary.length === 1) {
+    const p = boundary[0];
+    const d = Math.max(sx, sy);
+    return {
+      sliceW: (bestZ + 0.5) / nz,
+      longMm: d,
+      shortMm: Math.min(sx, sy),
+      longStartUv: [p.u, p.v],
+      longEndUv: [p.u, p.v],
+      shortStartUv: [p.u, p.v],
+      shortEndUv: [p.u, p.v],
+    };
+  }
+
+  const hull = convexHull2D(boundary);
+  let bestDistSq = -1;
+  let a = hull[0];
+  let b = hull[hull.length - 1];
+
+  for (let i = 0; i < hull.length; i++) {
+    const pi = hull[i];
+    for (let j = i + 1; j < hull.length; j++) {
+      const pj = hull[j];
+      const dx = pj.xMm - pi.xMm;
+      const dy = pj.yMm - pi.yMm;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > bestDistSq) {
+        bestDistSq = d2;
+        a = pi;
+        b = pj;
+      }
+    }
+  }
+
+  const rawLongMm = Math.sqrt(Math.max(0, bestDistSq));
+  // Add one pixel diagonal width so single-voxel boundaries report true physical span
+  const longMm = rawLongMm + Math.min(sx, sy);
+
+  // Unit vector along longest axis & perpendicular normal
+  const ux = rawLongMm > 1e-4 ? (b.xMm - a.xMm) / rawLongMm : 1;
+  const uy = rawLongMm > 1e-4 ? (b.yMm - a.yMm) / rawLongMm : 0;
+  const px = -uy;
+  const py = ux;
+
+  // Find maximal perpendicular chord across the boundary points
+  let minProj = Infinity;
+  let maxProj = -Infinity;
+  const midX = 0.5 * (a.xMm + b.xMm);
+  const midY = 0.5 * (a.yMm + b.yMm);
+
+  for (const pt of hull) {
+    const proj = (pt.xMm - midX) * px + (pt.yMm - midY) * py;
+    if (proj < minProj) {
+      minProj = proj;
+    }
+    if (proj > maxProj) {
+      maxProj = proj;
+    }
+  }
+
+  const shortMm = Math.max(Math.min(sx, sy), maxProj - minProj + Math.min(sx, sy));
+
+  // Project short-axis endpoints orthogonally through the midpoint for clean radiological calipers
+  const shortStartXMm = midX + px * minProj;
+  const shortStartYMm = midY + py * minProj;
+  const shortEndXMm = midX + px * maxProj;
+  const shortEndYMm = midY + py * maxProj;
+
+  return {
+    sliceW: (bestZ + 0.5) / nz,
+    longMm,
+    shortMm,
+    longStartUv: [a.u, a.v],
+    longEndUv: [b.u, b.v],
+    shortStartUv: [
+      Math.max(0, Math.min(1, shortStartXMm / (nx * sx))),
+      Math.max(0, Math.min(1, shortStartYMm / (ny * sy))),
+    ],
+    shortEndUv: [
+      Math.max(0, Math.min(1, shortEndXMm / (nx * sx))),
+      Math.max(0, Math.min(1, shortEndYMm / (ny * sy))),
+    ],
+  };
 }
 
 export function computeSegmentVolumetrics(
@@ -55,12 +236,17 @@ export function computeSegmentVolumetrics(
   const minZ = new Int32Array(MAX_SEG_ID).fill(nz);
   const maxZ = new Int32Array(MAX_SEG_ID).fill(-1);
 
+  // Track maximal axial cross-section slice per segment for RECIST 1.1
+  const bestSliceZ = new Int32Array(MAX_SEG_ID).fill(-1);
+  const bestSliceCount = new Uint32Array(MAX_SEG_ID);
+  const sliceCounts = new Uint32Array(MAX_SEG_ID);
+
   const scalarSum = new Float64Array(MAX_SEG_ID);
+  const ctCount = new Uint32Array(MAX_SEG_ID);
   const suvSum = new Float64Array(MAX_SEG_ID);
   const suvMaxArr = new Float32Array(MAX_SEG_ID).fill(-1);
   const suvCount = new Uint32Array(MAX_SEG_ID);
 
-  // Fast direct-index path when CT/MR shares identical grid dimensions with SEG (true for all AI SEGs & phantom)
   const ctSameGrid =
     ctVol !== null &&
     ctVol.geometry.dimensions[0] === nx &&
@@ -73,7 +259,6 @@ export function computeSegmentVolumetrics(
     ctVol && !ctSameGrid
       ? mat4Multiply(ctVol.geometry.worldToUvw, segVol.geometry.uvwToWorld)
       : null;
-  const ctCount = new Uint32Array(MAX_SEG_ID);
 
   const petSameGrid =
     petVol !== null &&
@@ -95,12 +280,14 @@ export function computeSegmentVolumetrics(
   let idx = 0;
   for (let z = 0; z < nz; z++) {
     const vz = (z + 0.5) * invNz;
+    sliceCounts.fill(0);
     for (let y = 0; y < ny; y++) {
       const vy = (y + 0.5) * invNy;
       for (let x = 0; x < nx; x++) {
         const id = segScalars[idx] | 0;
         if (id > 0 && id < MAX_SEG_ID) {
           counts[id] += 1;
+          sliceCounts[id] += 1;
           if (x < minX[id]) minX[id] = x;
           if (x > maxX[id]) maxX[id] = x;
           if (y < minY[id]) minY[id] = y;
@@ -155,6 +342,12 @@ export function computeSegmentVolumetrics(
         idx++;
       }
     }
+    for (let id = 1; id < MAX_SEG_ID; id++) {
+      if (sliceCounts[id] > bestSliceCount[id]) {
+        bestSliceCount[id] = sliceCounts[id];
+        bestSliceZ[id] = z;
+      }
+    }
   }
 
   const result = new Map<number, SegmentVolumetricStats>();
@@ -170,6 +363,16 @@ export function computeSegmentVolumetrics(
     const maxAxisMm = Math.max(dxMm, dyMm, dzMm);
     const equivDiameterMm = 2.0 * Math.cbrt((3.0 * volMm3) / (4.0 * Math.PI));
 
+    const recistCaliper = computeAxialRecistForSegment(
+      segScalars,
+      [nx, ny, nz],
+      [sx, sy, sz],
+      id,
+      bestSliceZ[id],
+    );
+    const recistLongMm = recistCaliper ? recistCaliper.longMm : Math.max(dxMm, dyMm);
+    const recistShortMm = recistCaliper ? recistCaliper.shortMm : Math.min(dxMm, dyMm);
+
     const meanScalar = ctCount[id] > 0 ? scalarSum[id] / ctCount[id] : null;
     const hasSuv = suvCount[id] > 0 && suvMaxArr[id] >= 0;
     const suvMax = hasSuv ? suvMaxArr[id] : null;
@@ -182,6 +385,9 @@ export function computeSegmentVolumetrics(
       volumeMl,
       maxAxisMm,
       equivDiameterMm,
+      recistLongMm,
+      recistShortMm,
+      recistCaliper,
       meanScalar,
       suvMax,
       suvMean,
@@ -197,13 +403,12 @@ export function formatSegmentMetricsInline(stats: SegmentVolumetricStats): strin
   const volStr =
     stats.volumeMl >= 100
       ? `${Math.round(stats.volumeMl).toLocaleString()} mL`
-      : stats.volumeMl >= 10
-        ? `${stats.volumeMl.toFixed(1)} mL`
-        : `${stats.volumeMl.toFixed(1)} mL`;
+      : `${stats.volumeMl.toFixed(1)} mL`;
+  const recistStr = `${Math.round(stats.recistLongMm)}×${Math.round(stats.recistShortMm)} mm`;
   if (stats.suvMax !== null && stats.suvMax > 0.5) {
-    return `${volStr} · SUV ${stats.suvMax.toFixed(1)}`;
+    return `${volStr} · ${recistStr} · SUV ${stats.suvMax.toFixed(1)}`;
   }
-  return `${volStr} · ${Math.round(stats.maxAxisMm)} mm`;
+  return `${volStr} · ${recistStr}`;
 }
 
 export function formatSegmentMetricsTooltip(
@@ -213,15 +418,13 @@ export function formatSegmentMetricsTooltip(
 ): string {
   const parts = [
     `${name}`,
-    `Volume: ${stats.volumeMl >= 10 ? stats.volumeMl.toFixed(1) : stats.volumeMl.toFixed(2)} mL`,
-    `Max Axis: ${stats.maxAxisMm.toFixed(1)} mm (Eq. Ø ${stats.equivDiameterMm.toFixed(1)} mm)`,
+    `Volume: ${stats.volumeMl.toFixed(2)} mL`,
+    `Axial RECIST: ${stats.recistLongMm.toFixed(1)} × ${stats.recistShortMm.toFixed(1)} mm`,
+    `3D Span: ${stats.maxAxisMm.toFixed(1)} mm (Eq. Ø ${stats.equivDiameterMm.toFixed(1)} mm)`,
   ];
   if (stats.meanScalar !== null) {
-    parts.push(
-      modality === 'CT'
-        ? `Mean: ${Math.round(stats.meanScalar)} HU`
-        : `Mean Intensity: ${Math.round(stats.meanScalar)}`,
-    );
+    const unit = modality === 'CT' ? 'HU' : 'SI';
+    parts.push(`Mean: ${Math.round(stats.meanScalar)} ${unit}`);
   }
   if (stats.suvMax !== null && stats.suvMean !== null && stats.tlg !== null) {
     parts.push(

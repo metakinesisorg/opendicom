@@ -811,7 +811,7 @@ fn isTissueScalar(rawScalar: f32) -> bool {
   let dMin = u.volAxisX.w;
   let dMax = u.volAxisY.w;
   let norm = (rawScalar - dMin) / max(1e-5, dMax - dMin);
-  return norm > 0.07;
+  return norm > 0.095;
 }
 
 fn getPlaneAccentColor(axis: u32) -> vec3<f32> {
@@ -897,62 +897,21 @@ fn evalCutPlaneSurface(
   }
   sliceCol = sliceCol * shade;
 
-  // Crisp hairline seam rim along the 3 intersecting cutaway planes (Axial mauve, Coronal cyan, Sagittal amber)
-  let seamWidth: f32 = 0.0042;
+  // Subtle 1px inner geometric seam where the 3 orthogonal cut planes meet
+  let seamWidth: f32 = 0.0024;
   if (u.cutawayFlags.x == 2u) {
     if (face.axis != 0u && dCut.x < seamWidth) {
       let w = 1.0 - smoothstep(0.0, seamWidth, dCut.x);
-      sliceCol = mix(sliceCol, getPlaneAccentColor(0u) * 0.92, w * 0.84);
+      sliceCol = mix(sliceCol, getPlaneAccentColor(0u) * 0.82, w * 0.44);
     }
     if (face.axis != 1u && dCut.y < seamWidth) {
       let w = 1.0 - smoothstep(0.0, seamWidth, dCut.y);
-      sliceCol = mix(sliceCol, getPlaneAccentColor(1u) * 0.92, w * 0.84);
+      sliceCol = mix(sliceCol, getPlaneAccentColor(1u) * 0.82, w * 0.44);
     }
     if (face.axis != 2u && dCut.z < seamWidth) {
       let w = 1.0 - smoothstep(0.0, seamWidth, dCut.z);
-      sliceCol = mix(sliceCol, getPlaneAccentColor(2u) * 0.92, w * 0.84);
+      sliceCol = mix(sliceCol, getPlaneAccentColor(2u) * 0.82, w * 0.44);
     }
-  }
-
-  // Delicate plane-colored contour hairline along the outer sliced tissue silhouette
-  let eps: f32 = 0.0038;
-  var t1 = vec3<f32>(eps, 0.0, 0.0);
-  var t2 = vec3<f32>(0.0, eps, 0.0);
-  if (face.axis == 0u) {
-    t1 = vec3<f32>(0.0, eps, 0.0);
-    t2 = vec3<f32>(0.0, 0.0, eps);
-  } else if (face.axis == 1u) {
-    t1 = vec3<f32>(eps, 0.0, 0.0);
-    t2 = vec3<f32>(0.0, 0.0, eps);
-  }
-  let p1 = clampedUvw + t1;
-  let p2 = clampedUvw - t1;
-  let p3 = clampedUvw + t2;
-  let p4 = clampedUvw - t2;
-  var nearAir = false;
-  if (segMode == 1u) {
-    let s1 = sampleSegRaw(clamp(p1, vec3<f32>(0.0), vec3<f32>(1.0)));
-    let s2 = sampleSegRaw(clamp(p2, vec3<f32>(0.0), vec3<f32>(1.0)));
-    let s3 = sampleSegRaw(clamp(p3, vec3<f32>(0.0), vec3<f32>(1.0)));
-    let s4 = sampleSegRaw(clamp(p4, vec3<f32>(0.0), vec3<f32>(1.0)));
-    nearAir =
-      (s1.id == 0u || s1.alpha <= 0.005) ||
-      (s2.id == 0u || s2.alpha <= 0.005) ||
-      (s3.id == 0u || s3.alpha <= 0.005) ||
-      (s4.id == 0u || s4.alpha <= 0.005) ||
-      any(p1 > vec3<f32>(1.0)) || any(p2 < vec3<f32>(0.0)) ||
-      any(p3 > vec3<f32>(1.0)) || any(p4 < vec3<f32>(0.0));
-  } else {
-    nearAir =
-      !isTissueScalar(sampleBrickedVolume(clamp(p1, vec3<f32>(0.0), vec3<f32>(1.0)))) ||
-      !isTissueScalar(sampleBrickedVolume(clamp(p2, vec3<f32>(0.0), vec3<f32>(1.0)))) ||
-      !isTissueScalar(sampleBrickedVolume(clamp(p3, vec3<f32>(0.0), vec3<f32>(1.0)))) ||
-      !isTissueScalar(sampleBrickedVolume(clamp(p4, vec3<f32>(0.0), vec3<f32>(1.0)))) ||
-      any(p1 > vec3<f32>(1.0)) || any(p2 < vec3<f32>(0.0)) ||
-      any(p3 > vec3<f32>(1.0)) || any(p4 < vec3<f32>(0.0));
-  }
-  if (nearAir) {
-    sliceCol = mix(sliceCol, getPlaneAccentColor(face.axis) * 0.90, 0.72);
   }
 
   return CutSurfaceEval(true, sliceCol, n);

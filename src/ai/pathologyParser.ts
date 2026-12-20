@@ -61,107 +61,134 @@ export interface ParsedPathologyReport {
 export interface ShowcasePathologyRecord {
   caseId: string;
   sourceCitation: string;
+  /** Strictly unmodified verified fields from TCIA / NCI GDC clinical tables (no visual leakage). */
+  verifiedMetadata: Array<{ label: string; value: string }>;
+  /** Optional default clinical screening note for candidate localization. */
   reportText: string;
 }
 
 /**
- * Authentic clinical/pathology records sourced from TCIA & NCI GDC metadata for
- * every included free clinical showcase scan.
+ * Verified clinical metadata strictly from TCIA & NCI GDC tables, clearly separated
+ * from optional user-editable clinical screening notes.
  */
 export const SHOWCASE_PATHOLOGY_REPORTS: Record<string, ShowcasePathologyRecord> = {
   'nsclc-lung-tumor': {
     caseId: 'nsclc-lung-tumor',
-    sourceCitation: 'TCIA NSCLC-Radiomics Clinical v3 (LUNG1-048)',
-    reportText: [
-      'CASE: LUNG1-048 (65yo Female) | Source: TCIA NSCLC-Radiomics',
-      'DIAGNOSIS: Non-small cell lung carcinoma, large cell carcinoma.',
-      'STAGE: Clinical Stage IIIB (cT4 N0 M0). Overall survival: 4,328 days.',
-      'SITE & MORPHOLOGY: Right upper lobe / apical solid primary pulmonary neoplasm (~6.0 cm) abutting superior pleura.',
-    ].join('\n'),
+    sourceCitation: 'TCIA NSCLC-Radiomics',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'NSCLC-Radiomics (CC BY 3.0)' },
+      { label: 'Demographics', value: '65y Female' },
+      { label: 'Histology', value: 'Large cell lung carcinoma' },
+      { label: 'Stage', value: 'Stage IIIB (cT4 N0 M0)' },
+      { label: 'Expert SEG', value: 'GTV-1, Lungs, Spinal Cord' },
+    ],
+    reportText:
+      'Non-small cell lung carcinoma (large cell), Stage IIIB cT4 N0 M0. Right upper lobe primary pulmonary neoplasm (~6.0 cm).',
   },
   'upenn-gbm': {
     caseId: 'upenn-gbm',
-    sourceCitation: 'TCIA UPENN-GBM Clinical Info v2.1 (UPENN-GBM-00009)',
-    reportText: [
-      'CASE: UPENN-GBM-00009 (69yo Male) | Source: TCIA UPENN-GBM',
-      'DIAGNOSIS: Glioblastoma, WHO Grade IV (de novo).',
-      'MOLECULAR: IDH1 Wildtype. Gross total resection >90%; survival: 561 days.',
-      'SITE & MORPHOLOGY: Right parieto-occipital intra-axial cerebral mass (~4.8 cm) with central necrotic core, ring contrast enhancement, and surrounding peritumoral infiltration on post-Gd T1 MRI.',
-    ].join('\n'),
+    sourceCitation: 'TCIA UPENN-GBM',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'UPENN-GBM (CC BY 4.0)' },
+      { label: 'Demographics', value: '69y Male' },
+      { label: 'Diagnosis', value: 'Glioblastoma (de novo)' },
+      { label: 'IDH1', value: 'Wildtype' },
+      { label: 'Resection', value: 'GTR >90% · OS 561d' },
+    ],
+    reportText:
+      'Glioblastoma, WHO Grade IV, IDH1 wildtype. Right parieto-occipital ring-enhancing mass with necrotic core (~4.8 cm).',
   },
   'fdg-petct-tumor': {
     caseId: 'fdg-petct-tumor',
-    sourceCitation: 'TCIA FDG-PET-CT-Lesions / autoPET (PETCT_b899150306)',
-    reportText: [
-      'CASE: PETCT_b899150306 (64yo Female) | Source: TCIA autoPET',
-      'DIAGNOSIS: Malignant lung carcinoma with hypermetabolic 18F-FDG avid primary and nodal/metastatic tumor burden.',
-      'SITE & MORPHOLOGY: Thoracic and whole-body FDG-avid hypermetabolic malignant lesions (suppress physiological brain and urinary bladder activity).',
-    ].join('\n'),
+    sourceCitation: 'TCIA autoPET',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'FDG-PET-CT-Lesions (CC BY 4.0)' },
+      { label: 'Demographics', value: '64y Female' },
+      { label: 'Diagnosis', value: 'Lung cancer (FDG-avid)' },
+      { label: 'Expert SEG', value: 'Manual FDG tumor mask' },
+    ],
+    reportText:
+      'Malignant lung carcinoma, hypermetabolic 18F-FDG avid thoracic and nodal lesions.',
   },
   'mri-head-t1-mprage': {
     caseId: 'mri-head-t1-mprage',
-    sourceCitation: 'NCI IDC Vestibular-Schwannoma-MC-RC (VS-MC-RC-044)',
-    reportText: [
-      'CASE: VS-MC-RC-044 | Source: NCI IDC Vestibular-Schwannoma-MC-RC',
-      'DIAGNOSIS: Sporadic Vestibular Schwannoma (acoustic neuroma), WHO Grade I.',
-      'SITE & MORPHOLOGY: Contrast-enhancing posterior fossa / cerebellopontine angle (CPA) extra-axial tumor along the internal auditory canal on post-Gd T1 MPRAGE.',
-    ].join('\n'),
+    sourceCitation: 'NCI IDC (VS-MC-RC-044)',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'Vestibular-Schwannoma-MC-RC' },
+      { label: 'Diagnosis', value: 'Vestibular Schwannoma' },
+      { label: 'Sequence', value: 'T1 MPRAGE post-Gd (1.0 mm iso)' },
+    ],
+    reportText:
+      'Vestibular schwannoma, contrast-enhancing cerebellopontine angle / posterior fossa mass.',
   },
   'mri-head-t1-sag': {
     caseId: 'mri-head-t1-sag',
-    sourceCitation: 'NCI IDC Vestibular-Schwannoma-MC-RC (VS-MC-RC-043)',
-    reportText: [
-      'CASE: VS-MC-RC-043 | Source: NCI IDC Vestibular-Schwannoma-MC-RC',
-      'DIAGNOSIS: Sporadic Vestibular Schwannoma (acoustic neuroma), WHO Grade I.',
-      'SITE & MORPHOLOGY: Contrast-enhancing cerebellopontine angle (CPA) / posterior fossa mass on 3D sagittal T1 MRI.',
-    ].join('\n'),
+    sourceCitation: 'NCI IDC (VS-MC-RC-043)',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'Vestibular-Schwannoma-MC-RC' },
+      { label: 'Diagnosis', value: 'Vestibular Schwannoma' },
+      { label: 'Sequence', value: '3D Sagittal T1 (0.98 mm iso)' },
+    ],
+    reportText:
+      'Vestibular schwannoma, contrast-enhancing cerebellopontine angle / posterior fossa mass.',
   },
   'ct-whole-head-1mm': {
     caseId: 'ct-whole-head-1mm',
     sourceCitation: 'NCI GDC / CPTAC-CM (C3L-05554)',
-    reportText: [
-      'CASE: C3L-05554 | Source: NCI GDC CPTAC-CM',
-      'DIAGNOSIS: Malignant melanoma, NOS (ICD-O 8720/3), AJCC Stage IIC (pT4b NX M0).',
-      'SITE & MORPHOLOGY: Cutaneous melanoma staging contrast-enhanced cranial CT survey for focal enhancing intracranial or calvarial lesions.',
-    ].join('\n'),
+    verifiedMetadata: [
+      { label: 'Collection', value: 'CPTAC-CM (CC BY 4.0)' },
+      { label: 'Diagnosis', value: 'Malignant melanoma (8720/3)' },
+      { label: 'Stage', value: 'AJCC Stage IIC (pT4b NX M0)' },
+      { label: 'Series', value: 'Head 1.0 mm CE CT' },
+    ],
+    reportText:
+      'Cutaneous malignant melanoma Stage IIC staging head CT.',
   },
   'tcga-cv-5973': {
     caseId: 'tcga-cv-5973',
     sourceCitation: 'NCI GDC / TCGA-HNSC (TCGA-CV-5973)',
-    reportText: [
-      'CASE: TCGA-CV-5973 (62yo) | Source: NCI GDC TCGA-HNSC',
-      'DIAGNOSIS: Squamous cell carcinoma, NOS (ICD-O 8070/3), Grade G3.',
-      'STAGE: AJCC Stage III (pT3 N1).',
-      'SITE & MORPHOLOGY: Primary oral tongue / head & neck squamous cell carcinoma with cervical lymphadenopathy.',
-    ].join('\n'),
+    verifiedMetadata: [
+      { label: 'Collection', value: 'TCGA-HNSC (Live IDC)' },
+      { label: 'Demographics', value: '62y' },
+      { label: 'Diagnosis', value: 'Squamous cell carcinoma (G3)' },
+      { label: 'Site / Stage', value: 'Tongue · Stage III (pT3 N1)' },
+    ],
+    reportText:
+      'Oral tongue squamous cell carcinoma Grade G3, Stage III pT3 N1.',
   },
   'lung1-001': {
     caseId: 'lung1-001',
-    sourceCitation: 'TCIA NSCLC-Radiomics Clinical v3 (LUNG1-001)',
-    reportText: [
-      'CASE: LUNG1-001 (79yo Male) | Source: TCIA NSCLC-Radiomics',
-      'DIAGNOSIS: Non-small cell lung carcinoma, large cell carcinoma.',
-      'STAGE: Clinical Stage IIIB (cT2 N3 M0).',
-      'SITE & MORPHOLOGY: Solid primary pulmonary neoplasm with hilar/mediastinal nodal involvement.',
-    ].join('\n'),
+    sourceCitation: 'TCIA NSCLC-Radiomics (LUNG1-001)',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'NSCLC-Radiomics (Live IDC)' },
+      { label: 'Demographics', value: '79y Male' },
+      { label: 'Histology', value: 'Large cell lung carcinoma' },
+      { label: 'Stage', value: 'Stage IIIB (cT2 N3 M0)' },
+    ],
+    reportText:
+      'Non-small cell lung carcinoma (large cell), Stage IIIB cT2 N3 M0.',
   },
   'pd-1-lung-00033': {
     caseId: 'pd-1-lung-00033',
-    sourceCitation: 'NCI IDC Anti-PD-1_Lung (PD-1-Lung-00033)',
-    reportText: [
-      'CASE: PD-1-Lung-00033 | Source: NCI IDC Anti-PD-1_Lung',
-      'DIAGNOSIS: Non-small cell lung cancer (immunotherapy cohort), hypermetabolic FDG-avid thoracic tumor.',
-      'SITE & MORPHOLOGY: Hypermetabolic primary pulmonary mass on 18F-FDG PET-CT.',
-    ].join('\n'),
+    sourceCitation: 'NCI IDC (PD-1-Lung-00033)',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'Anti-PD-1_Lung (Live IDC)' },
+      { label: 'Diagnosis', value: 'NSCLC (immunotherapy cohort)' },
+      { label: 'Modalities', value: 'CT + 18F-FDG PET + SEG' },
+    ],
+    reportText:
+      'Hypermetabolic 18F-FDG avid non-small cell lung cancer.',
   },
   phantom: {
     caseId: 'phantom',
-    sourceCitation: 'Kinesis Reference Thoracic Oncology Phantom',
-    reportText: [
-      'CASE: Thoracic Oncology PET-CT Reference Phantom',
-      'DIAGNOSIS: Right upper lobe primary lung adenocarcinoma (SUVmax 11.8) with hilar nodal and contralateral metastases.',
-      'SITE & MORPHOLOGY: Solid right upper lobe FDG-avid hypermetabolic tumor mass (~3.2 cm) + metastatic foci.',
-    ].join('\n'),
+    sourceCitation: 'Synthetic Reference Phantom',
+    verifiedMetadata: [
+      { label: 'Type', value: 'Synthetic Reference Volume' },
+      { label: 'Modalities', value: 'CT + FDG PET + 4 SEG lesions' },
+      { label: 'Peak SUV', value: '11.8 SUVbw (simulated)' },
+    ],
+    reportText:
+      'Right upper lobe primary lung mass (SUVmax 11.8) with nodal and contralateral lesions.',
   },
 };
 
