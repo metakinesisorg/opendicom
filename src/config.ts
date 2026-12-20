@@ -15,7 +15,7 @@ export const APP_CONFIG = {
     env.VITE_DEFAULT_DICOMWEB_URL ||
     'https://d14fa38qiwhyfd.cloudfront.net/dicomweb'
   ).trim(),
-  repoUrl: 'https://github.com/metakinesis/kinesis-dicom',
+  repoUrl: 'https://github.com/metakinesisorg/opendicom',
 } as const;
 
 export interface LocalZipShowcaseDef {
@@ -38,15 +38,6 @@ export interface DicomWebShowcaseDef {
 
 export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
   {
-    id: 'nsclc-lung-tumor',
-    fileName: 'nsclc_lung_tumor_seg.zip',
-    title: 'Lung Tumor CT + Expert DICOM-SEG (NSCLC)',
-    subtitle: 'LUNG1-048: 135 CT slices + GTV-1 neoplasm, lungs & spinal cord (CC BY 3.0)',
-    badge: 'TUMOR CT+SEG',
-    preset: 'ct-soft-tissue-mauve',
-    cutaway: 'none',
-  },
-  {
     id: 'upenn-gbm',
     fileName: 'upenn_gbm_t1gd.zip',
     title: 'Glioblastoma Brain Tumor MRI Post-Gd (UPENN-GBM)',
@@ -54,6 +45,15 @@ export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
     badge: 'GBM MRI',
     preset: 'mr-brain-cortex',
     cutaway: 'quad',
+  },
+  {
+    id: 'nsclc-lung-tumor',
+    fileName: 'nsclc_lung_tumor_seg.zip',
+    title: 'Lung Tumor CT + Expert DICOM-SEG (NSCLC)',
+    subtitle: 'LUNG1-048: 135 CT slices + GTV-1 neoplasm, lungs & spinal cord (CC BY 3.0)',
+    badge: 'TUMOR CT+SEG',
+    preset: 'ct-soft-tissue-mauve',
+    cutaway: 'none',
   },
   {
     id: 'fdg-petct-tumor',

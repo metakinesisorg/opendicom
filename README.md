@@ -60,8 +60,8 @@ flowchart LR
 Requires **Node.js >= 20** and **pnpm 10+**.
 
 ```bash
-git clone https://github.com/metakinesis/kinesis-dicom.git
-cd kinesis-dicom
+git clone https://github.com/metakinesisorg/opendicom.git
+cd opendicom
 pnpm install
 
 # Download optional large AI weights (TotalSegmentator 3mm ONNX) & CC-BY sample DICOMs
@@ -71,7 +71,7 @@ pnpm run fetch-assets
 pnpm run dev
 ```
 
-Without `fetch-assets`, the viewer boots into a local synthetic Thoracic PET-CT + SEG phantom, supports drag-and-drop local DICOM folders/ZIPs, runs MeshNet-18 brain MRI segmentation out of the box, and connects to public NCI IDC DICOMweb studies.
+By default, the viewer boots into the `UPENN-GBM` 1 mm brain MRI when sample assets are present, and falls back to a local synthetic phantom when running without `fetch-assets`. Drag-and-drop local DICOM folders/ZIPs, MeshNet-18 brain MRI segmentation, and public NCI IDC DICOMweb studies work out of the box.
 
 ### Sample Clinical Cases (`pnpm run fetch-assets`)
 

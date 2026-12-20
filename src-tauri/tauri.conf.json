@@ -31,6 +31,13 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "category": "Medical",
     "shortDescription": "Offline WebGPU 3D volumetric DICOM viewer",
     "longDescription": "Lightweight WebGPU 3D volumetric DICOM path tracer, linked 3-axis MPR workstation, and local segmentation suite for personal medical records and research."

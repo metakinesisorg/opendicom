@@ -19,8 +19,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/metakinesis/kinesis-dicom.git"
+    "url": "https://github.com/metakinesisorg/opendicom.git"
   },
+  "homepage": "https://metakinesis.org/kinesis",
   "engines": {
     "node": ">=20.0.0"
   },

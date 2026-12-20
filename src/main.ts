@@ -52,13 +52,9 @@ import {
   type ShowcaseOption,
 } from './ui/appShell';
 
+const DEFAULT_SHOWCASE_ID = 'upenn-gbm';
+
 const SHOWCASE_OPTIONS: ShowcaseOption[] = [
-  {
-    id: 'phantom',
-    title: 'Thoracic Oncology PET-CT + SEG',
-    subtitle: '192x192x160 CT + FDG PET (SUVmax 11.8) + 4 lesions (Instant)',
-    badge: 'PET-CT + SEG',
-  },
   ...LOCAL_ZIP_SHOWCASES.map((s) => ({
     id: s.id,
     title: s.title,
@@ -71,6 +67,12 @@ const SHOWCASE_OPTIONS: ShowcaseOption[] = [
     subtitle: s.description,
     badge: s.modalities.join('+'),
   })),
+  {
+    id: 'phantom',
+    title: 'Thoracic Oncology PET-CT + SEG',
+    subtitle: '192x192x160 CT + FDG PET (SUVmax 11.8) + 4 lesions (Instant)',
+    badge: 'PET-CT + SEG',
+  },
 ];
 
 function createDefaultParams(): RenderParams {
@@ -163,7 +165,7 @@ async function bootstrap(): Promise<void> {
   let activeSmartPresetId: string | null = null;
   let autoAnatomyRunning = false;
   let activeSegSource: SegSourceKind = 'none';
-  let activeShowcaseId: string | null = 'phantom';
+  let activeShowcaseId: string | null = DEFAULT_SHOWCASE_ID;
   let lastSemanticQuery = '';
   let pathologyRunning = false;
   let lastPathologyCentroidUvw: Vec3 | null = null;
@@ -463,7 +465,10 @@ async function bootstrap(): Promise<void> {
     activateStudyVolumes(study, undefined, preferredPresetId, preferredCutaway);
   };
 
-  const handleLoadShowcase = async (sourceId: string): Promise<void> => {
+  const handleLoadShowcase = async (
+    sourceId: string,
+    opts?: { silentOnError?: boolean },
+  ): Promise<boolean> => {
     shell.setError(null);
     lastSemanticQuery = '';
     try {
@@ -475,7 +480,7 @@ async function bootstrap(): Promise<void> {
         activeShowcaseId = 'phantom';
         addAndActivateStudy(phantom, 'ct-cinematic-thorax', 'none');
         shell.setLoading(null);
-        return;
+        return true;
       }
 
       const localZip = LOCAL_ZIP_SHOWCASES.find((s) => s.id === sourceId);
@@ -488,7 +493,7 @@ async function bootstrap(): Promise<void> {
         activeShowcaseId = localZip.id;
         addAndActivateStudy(study, localZip.preset, localZip.cutaway);
         shell.setLoading(null);
-        return;
+        return true;
       }
 
       const dicomWebCase = DICOMWEB_SHOWCASES.find((s) => s.id === sourceId);
@@ -504,12 +509,16 @@ async function bootstrap(): Promise<void> {
         activeShowcaseId = dicomWebCase.id;
         addAndActivateStudy(study, 'ct-cinematic-thorax', 'none');
         shell.setLoading(null);
-        return;
+        return true;
       }
+      return false;
     } catch (err) {
       shell.setLoading(null);
-      const msg = err instanceof Error ? err.message : String(err);
-      shell.setError(`Failed to load showcase "${sourceId}": ${msg}`);
+      if (!opts?.silentOnError) {
+        const msg = err instanceof Error ? err.message : String(err);
+        shell.setError(`Failed to load showcase "${sourceId}": ${msg}`);
+      }
+      return false;
     }
   };
 
@@ -1515,8 +1524,13 @@ async function bootstrap(): Promise<void> {
       shell.setError(`Failed to load shared DICOMweb study: ${err instanceof Error ? err.message : String(err)}`);
       await handleLoadShowcase('phantom');
     }
+  } else if (initialShare.caseId) {
+    await handleLoadShowcase(initialShare.caseId);
   } else {
-    await handleLoadShowcase(initialShare.caseId || 'phantom');
+    const loadedDefault = await handleLoadShowcase(DEFAULT_SHOWCASE_ID, { silentOnError: true });
+    if (!loadedDefault) {
+      await handleLoadShowcase('phantom');
+    }
   }
 
   // Apply restored non-PHI view parameters from URL hash if present

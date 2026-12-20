@@ -38,7 +38,8 @@ async fn proxy_ai_request(
     let status = resp.status();
     let text = resp.text().await.map_err(|e| format!("Read error: {e}"))?;
     if !status.is_success() {
-        return Err(format!("Endpoint returned HTTP {}: {}", status.as_u16(), &text[..text.len().min(200)]));
+        let snippet: String = text.chars().take(200).collect();
+        return Err(format!("Endpoint returned HTTP {}: {}", status.as_u16(), snippet));
     }
     Ok(text)
 }
