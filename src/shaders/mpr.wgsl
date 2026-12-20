@@ -45,6 +45,7 @@ struct MprUniforms {
 @group(0) @binding(5) var petLutTex: texture_2d<f32>;
 @group(0) @binding(6) var<storage, read> segPalette: array<vec4<f32>>;
 @group(0) @binding(7) var linearSampler: sampler;
+@group(0) @binding(8) var segSmoothTex: texture_3d<f32>;
 
 struct VertexOut {
   @builtin(position) position: vec4<f32>,
@@ -172,6 +173,18 @@ fn samplePetSuv(ctUvw: vec3<f32>) -> f32 {
   return textureSampleLevel(petTex, linearSampler, petUvw, 0.0).r;
 }
 
+fn sampleSegSmooth(ctUvw: vec3<f32>) -> vec2<f32> {
+  if (any(ctUvw < vec3<f32>(0.0)) || any(ctUvw > vec3<f32>(1.0))) {
+    return vec2<f32>(0.0);
+  }
+  let h = u.ctUvwToSegUvw * vec4<f32>(ctUvw, 1.0);
+  let segUvw = h.xyz / max(abs(h.w), 1e-6);
+  if (any(segUvw < vec3<f32>(0.0)) || any(segUvw > vec3<f32>(1.0))) {
+    return vec2<f32>(0.0);
+  }
+  return textureSampleLevel(segSmoothTex, linearSampler, segUvw, 0.0).rg;
+}
+
 fn sampleSegLabel(ctUvw: vec3<f32>) -> u32 {
   if (any(ctUvw < vec3<f32>(0.0)) || any(ctUvw > vec3<f32>(1.0))) {
     return 0u;
@@ -184,6 +197,45 @@ fn sampleSegLabel(ctUvw: vec3<f32>) -> u32 {
   let dims = vec3<i32>(textureDimensions(segTex));
   let coord = clamp(vec3<i32>(floor(segUvw * vec3<f32>(dims))), vec3<i32>(0), max(dims - vec3<i32>(1), vec3<i32>(0)));
   return textureLoad(segTex, coord, 0).r;
+}
+
+fn sampleSegNearestVisibleLabel(ctUvw: vec3<f32>) -> u32 {
+  let cId = sampleSegLabel(ctUvw);
+  if (cId > 0u && cId < arrayLength(&segPalette) && segPalette[cId].a > 0.005) {
+    return cId;
+  }
+  let h = u.ctUvwToSegUvw * vec4<f32>(ctUvw, 1.0);
+  let segUvw = h.xyz / max(abs(h.w), 1e-6);
+  if (any(segUvw < vec3<f32>(0.0)) || any(segUvw > vec3<f32>(1.0))) {
+    return 0u;
+  }
+  let dims = vec3<f32>(textureDimensions(segTex));
+  let smoothDims = max(vec3<f32>(textureDimensions(segSmoothTex)), vec3<f32>(1.0));
+  let dimsMax = max(vec3<i32>(dims) - vec3<i32>(1), vec3<i32>(0));
+  let coord = clamp(vec3<i32>(floor(segUvw * dims)), vec3<i32>(0), dimsMax);
+  let step = max(vec3<i32>(1), vec3<i32>(ceil(dims / smoothDims)));
+
+  var bestId: u32 = 0u;
+  var bestA: f32 = 0.0;
+  let offsets = array<vec3<i32>, 6>(
+    vec3<i32>(step.x, 0, 0),
+    vec3<i32>(-step.x, 0, 0),
+    vec3<i32>(0, step.y, 0),
+    vec3<i32>(0, -step.y, 0),
+    vec3<i32>(0, 0, step.z),
+    vec3<i32>(0, 0, -step.z),
+  );
+  for (var k: i32 = 0; k < 6; k = k + 1) {
+    let nid = textureLoad(segTex, clamp(coord + offsets[k], vec3<i32>(0), dimsMax), 0).r;
+    if (nid > 0u && nid < arrayLength(&segPalette)) {
+      let a = segPalette[nid].a;
+      if (a > bestA) {
+        bestA = a;
+        bestId = nid;
+      }
+    }
+  }
+  return bestId;
 }
 
 @fragment
@@ -282,26 +334,45 @@ fn fragMain(in: VertexOut) -> @location(0) vec4<f32> {
       }
     }
 
-    // Segmentation mask overlay: translucent fill + crisp 1-px contour edge detection
+    // Segmentation mask overlay: organic smooth-isosurface fill + crisp anti-aliased contour
     if (u.segEnabled != 0u && u.segOpacity > 0.001) {
-      let labelC = sampleSegLabel(baseUvw);
-      if (labelC > 0u && labelC < arrayLength(&segPalette)) {
-        let segCol = segPalette[labelC];
-        if (segCol.a > 0.001) {
-          let pxStep = (aspectScale * max(u.dpr, 1.0)) / max(u.canvasSize, vec2<f32>(1.0));
-          let labelL = sampleSegLabel(planeUvToVolumeUvw(planeUv - vec2<f32>(pxStep.x, 0.0)));
-          let labelR = sampleSegLabel(planeUvToVolumeUvw(planeUv + vec2<f32>(pxStep.x, 0.0)));
-          let labelU = sampleSegLabel(planeUvToVolumeUvw(planeUv - vec2<f32>(0.0, pxStep.y)));
-          let labelD = sampleSegLabel(planeUvToVolumeUvw(planeUv + vec2<f32>(0.0, pxStep.y)));
+      let smC = sampleSegSmooth(baseUvw);
+      let insideSmooth = smC.x >= 0.46 && smC.y > 0.004;
+      if (insideSmooth) {
+        let labelC = sampleSegNearestVisibleLabel(baseUvw);
+        if (labelC > 0u && labelC < arrayLength(&segPalette)) {
+          let segCol = segPalette[labelC];
+          if (segCol.a > 0.001) {
+            let pxStep = (aspectScale * max(u.dpr, 1.0)) / max(u.canvasSize, vec2<f32>(1.0));
+            let smL = sampleSegSmooth(planeUvToVolumeUvw(planeUv - vec2<f32>(pxStep.x, 0.0))).x;
+            let smR = sampleSegSmooth(planeUvToVolumeUvw(planeUv + vec2<f32>(pxStep.x, 0.0))).x;
+            let smU = sampleSegSmooth(planeUvToVolumeUvw(planeUv - vec2<f32>(0.0, pxStep.y))).x;
+            let smD = sampleSegSmooth(planeUvToVolumeUvw(planeUv + vec2<f32>(0.0, pxStep.y))).x;
 
-          let isEdge = (labelL != labelC) || (labelR != labelC) || (labelU != labelC) || (labelD != labelC);
-          if (isEdge) {
-            let contourColor = min(segCol.rgb * 1.25 + vec3<f32>(0.08), vec3<f32>(1.0));
-            let edgeAlpha = clamp(max(segCol.a, 0.85) * min(1.0, u.segOpacity * 1.35 + 0.25), 0.0, 0.98);
-            rgb = mix(rgb, contourColor, edgeAlpha);
-          } else {
-            let fillAlpha = clamp(segCol.a * u.segOpacity * 0.30, 0.0, 0.70);
-            rgb = mix(rgb, segCol.rgb, fillAlpha);
+            let isOuterEdge = (smL < 0.46) || (smR < 0.46) || (smU < 0.46) || (smD < 0.46);
+            // Also draw clean contour between adjacent multi-organ segments (e.g. GTV-1 inside Lung)
+            let rawC = sampleSegLabel(baseUvw);
+            var isInnerEdge = false;
+            if (rawC == labelC) {
+              let rawL = sampleSegLabel(planeUvToVolumeUvw(planeUv - vec2<f32>(pxStep.x, 0.0)));
+              let rawR = sampleSegLabel(planeUvToVolumeUvw(planeUv + vec2<f32>(pxStep.x, 0.0)));
+              let rawU = sampleSegLabel(planeUvToVolumeUvw(planeUv - vec2<f32>(0.0, pxStep.y)));
+              let rawD = sampleSegLabel(planeUvToVolumeUvw(planeUv + vec2<f32>(0.0, pxStep.y)));
+              isInnerEdge =
+                (rawL > 0u && rawL != rawC) ||
+                (rawR > 0u && rawR != rawC) ||
+                (rawU > 0u && rawU != rawC) ||
+                (rawD > 0u && rawD != rawC);
+            }
+
+            if (isOuterEdge || isInnerEdge) {
+              let contourColor = min(segCol.rgb * 1.25 + vec3<f32>(0.08), vec3<f32>(1.0));
+              let edgeAlpha = clamp(max(segCol.a, 0.85) * min(1.0, u.segOpacity * 1.35 + 0.25), 0.0, 0.98);
+              rgb = mix(rgb, contourColor, edgeAlpha);
+            } else {
+              let fillAlpha = clamp(segCol.a * u.segOpacity * 0.28, 0.0, 0.68);
+              rgb = mix(rgb, segCol.rgb, fillAlpha);
+            }
           }
         }
       }

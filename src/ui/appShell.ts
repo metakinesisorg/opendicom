@@ -2274,6 +2274,17 @@ export class AppShell {
     return this.pathTextarea.value;
   }
 
+  /** Returns normalized UVW of a segment's maximal axial RECIST slice & center, if measured. */
+  getSegmentFocusUvw(segId: number): [number, number, number] | null {
+    const m = this.activeSegMetrics.get(segId);
+    const cal = m?.recistCaliper;
+    if (!cal) return null;
+    const cx = Math.min(0.98, Math.max(0.02, (cal.longStartUv[0] + cal.longEndUv[0]) * 0.5));
+    const cy = Math.min(0.98, Math.max(0.02, (cal.longStartUv[1] + cal.longEndUv[1]) * 0.5));
+    const cz = Math.min(0.98, Math.max(0.02, cal.sliceW));
+    return [cx, cy, cz];
+  }
+
   setPathologyState(state: PathologyUiState): void {
     if (state.running !== undefined) {
       this.pathIsolateBtn.disabled = state.running;

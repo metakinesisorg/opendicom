@@ -262,6 +262,8 @@ export class BrickAtlasGPU {
   public readonly brickMinMaxBuffer: GPUBuffer;
   public readonly petTexture: GPUTexture;
   public segTexture: GPUTexture;
+  public segSmoothTexture: GPUTexture;
+  public segSmoothDims: Vec3 = [1, 1, 1];
   public softPosteriorsTexture: GPUTexture;
   public hasSoftPosteriors: boolean;
   public readonly hessianTexA: GPUTexture;
@@ -295,6 +297,8 @@ export class BrickAtlasGPU {
   private readonly maxTextureDimension3D: number;
   private readonly baseVramBytes: number;
   private segVramBytes = 1;
+  private segSmoothVramBytes = 2;
+  private lastSegSmoothKey = '';
   private softPostVramBytes = 4;
   private hessianVramBytes = 0;
   private featVramBytes = 0;
@@ -691,9 +695,10 @@ export class BrickAtlasGPU {
       [TF_RESOLUTION, 1, 1],
     );
 
-    // Upload optional co-registered PET (r16float) and SEG (r8uint) 3D textures
+    // Upload optional co-registered PET (r16float) and SEG (r8uint + smooth rg8unorm) 3D textures
     this.petTexture = this.createPetTexture(this.petVolume, ctx.maxTextureDimension3D);
     this.segTexture = this.createSegTexture(this.segVolume, ctx.maxTextureDimension3D);
+    this.segSmoothTexture = this.createSegSmoothTexture(this.segVolume, ctx.maxTextureDimension3D);
 
     // Layer 1: Continuous Hardware-Trilinear Soft Tissue Posteriors (1x1x1 neutral [1,1,1,1] fallback until set)
     this.softPosteriorsTexture = this.createSoftPosteriorsFallbackTexture();
@@ -845,6 +850,7 @@ export class BrickAtlasGPU {
       vramBytes:
         this.baseVramBytes +
         this.segVramBytes +
+        this.segSmoothVramBytes +
         this.softPostVramBytes +
         this.hessianVramBytes +
         this.featVramBytes,
@@ -1007,6 +1013,7 @@ export class BrickAtlasGPU {
     this.stats.vramBytes =
       this.baseVramBytes +
       this.segVramBytes +
+      this.segSmoothVramBytes +
       this.softPostVramBytes +
       this.hessianVramBytes +
       this.featVramBytes;
@@ -1324,14 +1331,248 @@ export class BrickAtlasGPU {
     return tex;
   }
 
-  /** Live zero-rebuild swap of the 3D r8uint SEG texture & palette (<5 ms, CT/MR Brick Atlas untouched) */
+  private createSegSmoothTexture(segVol: VolumeData | null, maxDim3D: number): GPUTexture {
+    if (!segVol) {
+      this.segSmoothDims = [1, 1, 1];
+      this.segSmoothVramBytes = 2;
+      const fallback = this.device.createTexture({
+        label: 'Kinesis SEG Smooth Fallback 1x1x1 (rg8unorm)',
+        dimension: '3d',
+        size: [1, 1, 1],
+        format: 'rg8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      this.device.queue.writeTexture(
+        { texture: fallback },
+        new Uint8Array([0, 0]),
+        { bytesPerRow: 2, rowsPerImage: 1 },
+        [1, 1, 1],
+      );
+      return fallback;
+    }
+
+    const [nx, ny, nz] = segVol.geometry.dimensions;
+    const cap = Math.min(160, maxDim3D);
+    const sx = Math.max(1, Math.min(nx, cap));
+    const sy = Math.max(1, Math.min(ny, cap));
+    const sz = Math.max(1, Math.min(nz, cap));
+    this.segSmoothDims = [sx, sy, sz];
+    this.segSmoothVramBytes = sx * sy * sz * 2;
+
+    const tex = this.device.createTexture({
+      label: 'Kinesis SEG Smooth Occupancy 3D (rg8unorm)',
+      dimension: '3d',
+      size: [sx, sy, sz],
+      format: 'rg8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    return tex;
+  }
+
+  /**
+   * Build anti-aliased 3D smooth geometric occupancy (R) and opacity-weighted occupancy (G)
+   * using tight-bounding-box 2-pass separable 3D Gaussian filtering so 3D tumors & organs
+   * render with organic curved biological surfaces instead of binary cubic voxels.
+   */
+  private updateSegSmoothField(palette: Float32Array): void {
+    if (this.destroyed || !this.segVolume) {
+      this.lastSegSmoothKey = '';
+      return;
+    }
+
+    const alphaLut = new Float32Array(SEG_PALETTE_SIZE);
+    let key = this.segVolume.id + ':';
+    for (let id = 1; id < SEG_PALETTE_SIZE; id++) {
+      const a = palette[id * 4 + 3];
+      alphaLut[id] = a;
+      if (a > 0.001) {
+        key += `${id}=${Math.round(a * 100)},`;
+      }
+    }
+    if (key === this.lastSegSmoothKey) return;
+    this.lastSegSmoothKey = key;
+
+    const [nx, ny, nz] = this.segVolume.geometry.dimensions;
+    const [sx, sy, sz] = this.segSmoothDims;
+    const total = sx * sy * sz;
+    const strideZ = sx * sy;
+    const srcStrideZ = nx * ny;
+    const scalars = this.segVolume.scalars;
+
+    const geoA = new Float32Array(total);
+    const occA = new Float32Array(total);
+
+    let minX = sx;
+    let maxX = -1;
+    let minY = sy;
+    let maxY = -1;
+    let minZ = sz;
+    let maxZ = -1;
+
+    // Anti-aliased downsample into smooth occupancy grid (2-tap box average on downsampled axes)
+    const stepX = nx / sx;
+    const stepY = ny / sy;
+    const stepZ = nz / sz;
+    const subX = stepX > 1.6 ? 2 : 1;
+    const subY = stepY > 1.6 ? 2 : 1;
+    const subZ = stepZ > 1.6 ? 2 : 1;
+    const invSub = 1 / (subX * subY * subZ);
+
+    for (let z = 0; z < sz; z++) {
+      const zBase = z * stepZ;
+      for (let y = 0; y < sy; y++) {
+        const yBase = y * stepY;
+        const rowOff = z * strideZ + y * sx;
+        for (let x = 0; x < sx; x++) {
+          const xBase = x * stepX;
+          let gSum = 0;
+          let oSum = 0;
+          if (subX === 1 && subY === 1 && subZ === 1) {
+            const ix = clampInt(Math.floor(xBase + 0.5 * stepX), 0, nx - 1);
+            const iy = clampInt(Math.floor(yBase + 0.5 * stepY), 0, ny - 1);
+            const iz = clampInt(Math.floor(zBase + 0.5 * stepZ), 0, nz - 1);
+            const id = scalars[ix + iy * nx + iz * srcStrideZ];
+            if (id > 0 && id < SEG_PALETTE_SIZE) {
+              const a = alphaLut[id];
+              if (a > 0.005) {
+                gSum = 1;
+                oSum = a;
+              }
+            }
+          } else {
+            for (let kz = 0; kz < subZ; kz++) {
+              const iz = clampInt(Math.floor(zBase + ((kz + 0.5) / subZ) * stepZ), 0, nz - 1);
+              const zOff = iz * srcStrideZ;
+              for (let ky = 0; ky < subY; ky++) {
+                const iy = clampInt(Math.floor(yBase + ((ky + 0.5) / subY) * stepY), 0, ny - 1);
+                const yOff = zOff + iy * nx;
+                for (let kx = 0; kx < subX; kx++) {
+                  const ix = clampInt(Math.floor(xBase + ((kx + 0.5) / subX) * stepX), 0, nx - 1);
+                  const id = scalars[yOff + ix];
+                  if (id > 0 && id < SEG_PALETTE_SIZE) {
+                    const a = alphaLut[id];
+                    if (a > 0.005) {
+                      gSum += 1;
+                      oSum += a;
+                    }
+                  }
+                }
+              }
+            }
+            gSum *= invSub;
+            oSum *= invSub;
+          }
+          if (gSum > 0) {
+            const dst = rowOff + x;
+            geoA[dst] = gSum;
+            occA[dst] = oSum;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+          }
+        }
+      }
+    }
+
+    const rg8 = new Uint8Array(total * 2);
+    if (maxX >= minX) {
+      // 2-pass separable 3D [1, 2, 1] / 4 Gaussian filter strictly inside active bbox (+4 margin)
+      const x0 = Math.max(0, minX - 4);
+      const x1 = Math.min(sx - 1, maxX + 4);
+      const y0 = Math.max(0, minY - 4);
+      const y1 = Math.min(sy - 1, maxY + 4);
+      const z0 = Math.max(0, minZ - 4);
+      const z1 = Math.min(sz - 1, maxZ + 4);
+
+      const geoB = new Float32Array(total);
+      const occB = new Float32Array(total);
+
+      const smoothAxis = (
+        srcG: Float32Array,
+        srcO: Float32Array,
+        dstG: Float32Array,
+        dstO: Float32Array,
+        axis: 0 | 1 | 2,
+      ): void => {
+        for (let z = z0; z <= z1; z++) {
+          const zOff = z * strideZ;
+          for (let y = y0; y <= y1; y++) {
+            const row = zOff + y * sx;
+            for (let x = x0; x <= x1; x++) {
+              const i = row + x;
+              let iPrev = i;
+              let iNext = i;
+              if (axis === 0) {
+                if (x > 0) iPrev = i - 1;
+                if (x + 1 < sx) iNext = i + 1;
+              } else if (axis === 1) {
+                if (y > 0) iPrev = i - sx;
+                if (y + 1 < sy) iNext = i + sx;
+              } else {
+                if (z > 0) iPrev = i - strideZ;
+                if (z + 1 < sz) iNext = i + strideZ;
+              }
+              dstG[i] = 0.25 * srcG[iPrev] + 0.5 * srcG[i] + 0.25 * srcG[iNext];
+              dstO[i] = 0.25 * srcO[iPrev] + 0.5 * srcO[i] + 0.25 * srcO[iNext];
+            }
+          }
+        }
+      };
+
+      for (let pass = 0; pass < 2; pass++) {
+        smoothAxis(geoA, occA, geoB, occB, 0);
+        smoothAxis(geoB, occB, geoA, occA, 1);
+        smoothAxis(geoA, occA, geoB, occB, 2);
+        // Copy back bbox from B -> A for next pass or output
+        for (let z = z0; z <= z1; z++) {
+          const zOff = z * strideZ;
+          for (let y = y0; y <= y1; y++) {
+            const row = zOff + y * sx;
+            for (let x = x0; x <= x1; x++) {
+              const i = row + x;
+              geoA[i] = geoB[i];
+              occA[i] = occB[i];
+            }
+          }
+        }
+      }
+
+      for (let z = z0; z <= z1; z++) {
+        const zOff = z * strideZ;
+        for (let y = y0; y <= y1; y++) {
+          const row = zOff + y * sx;
+          for (let x = x0; x <= x1; x++) {
+            const i = row + x;
+            rg8[i * 2] = clampInt(Math.round(geoA[i] * 255), 0, 255);
+            rg8[i * 2 + 1] = clampInt(Math.round(occA[i] * 255), 0, 255);
+          }
+        }
+      }
+    }
+
+    this.device.queue.writeTexture(
+      { texture: this.segSmoothTexture },
+      asGpuSource(rg8),
+      { bytesPerRow: sx * 2, rowsPerImage: sy },
+      [sx, sy, sz],
+    );
+  }
+
+  /** Live zero-rebuild swap of the 3D r8uint SEG texture & smooth occupancy field (<10 ms) */
   public setSegVolume(segVolume: VolumeData | null): void {
     if (this.destroyed) return;
     const prevTexture = this.segTexture;
+    const prevSmooth = this.segSmoothTexture;
     this.segVolume = segVolume;
+    this.lastSegSmoothKey = '';
     this.segTexture = this.createSegTexture(segVolume, this.maxTextureDimension3D);
+    this.segSmoothTexture = this.createSegSmoothTexture(segVolume, this.maxTextureDimension3D);
     this.rebuildMacrocellBindGroup();
     prevTexture.destroy();
+    prevSmooth.destroy();
 
     this.segVramBytes = segVolume
       ? segVolume.geometry.dimensions[0] *
@@ -1510,6 +1751,7 @@ export class BrickAtlasGPU {
     }
 
     this.device.queue.writeBuffer(this.segPaletteBuffer, 0, palette);
+    this.updateSegSmoothField(palette);
   }
 
   public updateTransferFunction(
@@ -1685,6 +1927,7 @@ export class BrickAtlasGPU {
     this.brickMinMaxBuffer.destroy();
     this.petTexture.destroy();
     this.segTexture.destroy();
+    this.segSmoothTexture.destroy();
     this.softPosteriorsTexture.destroy();
     this.hessianTexA.destroy();
     this.hessianTexB.destroy();

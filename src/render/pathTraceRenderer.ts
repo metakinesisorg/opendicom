@@ -412,6 +412,7 @@ export class PathTraceRenderer {
         { binding: 14, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '3d' } },
         { binding: 15, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '3d' } },
         { binding: 16, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 17, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '3d' } },
       ],
     });
 
@@ -612,6 +613,7 @@ export class PathTraceRenderer {
         { binding: 14, resource: this.atlas.hessianTexB.createView() },
         { binding: 15, resource: this.atlas.shadowCacheTexture.createView() },
         { binding: 16, resource: { buffer: this.atlas.tfPrefixSumBuffer } },
+        { binding: 17, resource: this.atlas.segSmoothTexture.createView() },
       ],
     });
   }

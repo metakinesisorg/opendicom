@@ -252,6 +252,91 @@ export function segmentLesionFromSeed(args: {
     }
   }
 
+  // Organic 3D separable Gaussian smoothing + isosurface extraction inside the local lesion bbox
+  // Eliminates jagged 6-connected cubic tendrils while preserving tiny nodules (<20 voxels)
+  if (count >= 20) {
+    const bx = x1 - x0 + 1;
+    const by = y1 - y0 + 1;
+    const bz = z1 - z0 + 1;
+    const bStrideZ = bx * by;
+    const fieldA = new Float32Array(bx * by * bz);
+    const fieldB = new Float32Array(bx * by * bz);
+
+    for (let z = z0; z <= z1; z++) {
+      const lz = z - z0;
+      const gZ = z * strideZ;
+      const lZ = lz * bStrideZ;
+      for (let y = y0; y <= y1; y++) {
+        const ly = y - y0;
+        const gRow = gZ + y * nx;
+        const lRow = lZ + ly * bx;
+        for (let x = x0; x <= x1; x++) {
+          fieldA[lRow + (x - x0)] = scalars[gRow + x] ? 1.0 : 0.0;
+        }
+      }
+    }
+
+    // X -> Y -> Z [1, 2, 1] / 4 separable pass
+    for (let z = 0; z < bz; z++) {
+      const zOff = z * bStrideZ;
+      for (let y = 0; y < by; y++) {
+        const row = zOff + y * bx;
+        for (let x = 0; x < bx; x++) {
+          const i = row + x;
+          const l = x > 0 ? fieldA[i - 1] : fieldA[i];
+          const r = x + 1 < bx ? fieldA[i + 1] : fieldA[i];
+          fieldB[i] = 0.25 * l + 0.5 * fieldA[i] + 0.25 * r;
+        }
+      }
+    }
+    for (let z = 0; z < bz; z++) {
+      const zOff = z * bStrideZ;
+      for (let y = 0; y < by; y++) {
+        const row = zOff + y * bx;
+        for (let x = 0; x < bx; x++) {
+          const i = row + x;
+          const u = y > 0 ? fieldB[i - bx] : fieldB[i];
+          const d = y + 1 < by ? fieldB[i + bx] : fieldB[i];
+          fieldA[i] = 0.25 * u + 0.5 * fieldB[i] + 0.25 * d;
+        }
+      }
+    }
+    let smoothSumX = 0;
+    let smoothSumY = 0;
+    let smoothSumZ = 0;
+    let smoothCount = 0;
+    for (let z = 0; z < bz; z++) {
+      const zOff = z * bStrideZ;
+      const gZ = (z + z0) * strideZ;
+      for (let y = 0; y < by; y++) {
+        const row = zOff + y * bx;
+        const gRow = gZ + (y + y0) * nx;
+        for (let x = 0; x < bx; x++) {
+          const i = row + x;
+          const b = z > 0 ? fieldA[i - bStrideZ] : fieldA[i];
+          const f = z + 1 < bz ? fieldA[i + bStrideZ] : fieldA[i];
+          const v = 0.25 * b + 0.5 * fieldA[i] + 0.25 * f;
+          const keep = v >= 0.45 ? 1 : 0;
+          scalars[gRow + (x + x0)] = keep;
+          if (keep) {
+            smoothSumX += x + x0;
+            smoothSumY += y + y0;
+            smoothSumZ += z + z0;
+            smoothCount++;
+          }
+        }
+      }
+    }
+    if (smoothCount > 0) {
+      sumX = smoothSumX;
+      sumY = smoothSumY;
+      sumZ = smoothSumZ;
+      count = smoothCount;
+    } else {
+      scalars[seedIdx] = 1;
+    }
+  }
+
   const geometry = {
     ...primaryVolume.geometry,
     dimensions: [nx, ny, nz] as Vec3,

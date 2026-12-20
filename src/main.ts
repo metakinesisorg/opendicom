@@ -888,6 +888,19 @@ async function bootstrap(): Promise<void> {
         applyPresetToParams('ct-soft-tissue-mauve');
       }
 
+      shell.updateStudies(studies, activeCt, activePet, activeSeg);
+
+      // Prefer explicit radiology slice pointer (e.g. "slice 84") if present, otherwise snap to maximal axial RECIST slice
+      const nz = Math.max(1, activeCt.geometry.dimensions[2]);
+      const recistFocus = shell.getSegmentFocusUvw(1);
+      const focusUvw: Vec3 = recistFocus
+        ? [recistFocus[0], recistFocus[1], recistFocus[2]]
+        : [result.stats.centroidUvw[0], result.stats.centroidUvw[1], result.stats.centroidUvw[2]];
+      if (result.parsed.sliceHint !== null && result.parsed.sliceHint <= nz) {
+        focusUvw[2] = Math.min(0.995, Math.max(0.005, (result.parsed.sliceHint - 0.5) / nz));
+      }
+      lastPathologyCentroidUvw = [...focusUvw] as Vec3;
+
       params = {
         ...params,
         segEnabled: true,
@@ -898,21 +911,22 @@ async function bootstrap(): Promise<void> {
         softPosteriorsEnabled: false,
         cutawayMode: 'none',
         petEnabled: activePet !== null,
-        mprCrosshairUvw: [...result.stats.centroidUvw] as Vec3,
+        mprCrosshairUvw: focusUvw,
       };
 
       ptRenderer?.updateParams(params);
       mprRenderer?.setParams(params);
-      shell.updateStudies(studies, activeCt, activePet, activeSeg);
       shell.updateParams(params);
+      const axialSliceNum = Math.min(nz, Math.max(1, Math.round(focusUvw[2] * nz)));
+      const toastSummary = `${result.summary} · Axial ${axialSliceNum}/${nz}`;
       shell.setPathologyState({
         running: false,
-        summary: result.summary,
+        summary: toastSummary,
         hasCentroid: result.stats.lesionCount > 0,
         hasExpertSeg: expertSeg !== null,
         showingExpertSeg: false,
       });
-      shell.showToast(result.summary, 3200);
+      shell.showToast(toastSummary, 3400);
       mprDirty = true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1142,15 +1156,23 @@ async function bootstrap(): Promise<void> {
         nextVis[s.id] = isAlreadySolo ? true : s.id === segId;
       }
 
+      const focusUvw = !isAlreadySolo ? shell.getSegmentFocusUvw(segId) : null;
       params = {
         ...params,
         segEnabled: true,
         softPosteriorsEnabled: false,
         segVisibility: nextVis,
+        ...(focusUvw ? { mprCrosshairUvw: focusUvw } : {}),
       };
       ptRenderer?.updateParams(params);
       mprRenderer?.setParams(params);
       shell.updateParams(params);
+      if (focusUvw && activeCt) {
+        const nz = Math.max(1, activeCt.geometry.dimensions[2]);
+        const sliceNum = Math.min(nz, Math.max(1, Math.round(focusUvw[2] * nz)));
+        const segName = labels.find((s) => s.id === segId)?.name ?? `Segment ${segId}`;
+        shell.showToast(`${segName} · Axial ${sliceNum}/${nz}`);
+      }
       mprDirty = true;
     },
     onRunAutoAnatomy: (mode) => {

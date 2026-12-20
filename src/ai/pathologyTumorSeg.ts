@@ -475,7 +475,11 @@ function sizePriorWeight(maxAxisMm: number, expectedDiameterMm: number | null): 
   return 0.35 + 0.65 * Math.exp(-0.9 * logDiff * logDiff);
 }
 
-/** Upsample a working-grid label volume back to a clean native-geometry SEG VolumeData. */
+/**
+ * Upsample a working-grid label volume back to a clean native-geometry SEG VolumeData
+ * using per-label 3D separable Gaussian smoothing + continuous trilinear isosurface
+ * extraction (`>= 0.46`) so coarse working-grid voxels never become cubic blocks.
+ */
 function upsampleLabelsToVolume(
   gridLabels: Uint8Array,
   gridDims: Vec3,
@@ -493,35 +497,219 @@ function upsampleLabelsToVolume(
   const oz = Math.max(gridDims[2], Math.round(rnz * outScale));
 
   const [gx, gy, gz] = gridDims;
-  const scalars = new Uint8Array(ox * oy * oz);
+  const gTotal = gx * gy * gz;
   const gStrideZ = gx * gy;
-  let dst = 0;
+
+  // Identify active label IDs and tight bounding box on the working grid
+  const activeIdSet = new Set<number>();
+  let minX = gx;
+  let maxX = -1;
+  let minY = gy;
+  let maxY = -1;
+  let minZ = gz;
+  let maxZ = -1;
   let maxId = 0;
 
-  for (let z = 0; z < oz; z++) {
-    const gzIdx = clampInt(Math.floor(((z + 0.5) / oz) * gz), 0, gz - 1);
-    const zOff = gzIdx * gStrideZ;
-    for (let y = 0; y < oy; y++) {
-      const gyIdx = clampInt(Math.floor(((y + 0.5) / oy) * gy), 0, gy - 1);
-      const yOff = zOff + gyIdx * gx;
-      for (let x = 0; x < ox; x++) {
-        const gxIdx = clampInt(Math.floor(((x + 0.5) / ox) * gx), 0, gx - 1);
-        const id = gridLabels[yOff + gxIdx];
-        scalars[dst++] = id;
-        if (id > maxId) maxId = id;
+  for (let z = 0; z < gz; z++) {
+    const zOff = z * gStrideZ;
+    for (let y = 0; y < gy; y++) {
+      const yOff = zOff + y * gx;
+      for (let x = 0; x < gx; x++) {
+        const id = gridLabels[yOff + x];
+        if (id > 0) {
+          activeIdSet.add(id);
+          if (id > maxId) maxId = id;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          if (z < minZ) minZ = z;
+          if (z > maxZ) maxZ = z;
+        }
       }
     }
   }
 
-  // Smooth soft posteriors on the working grid for anti-aliased 3D Glass Spotlight shading:
-  // R = Primary Tumor Core (ID 1), G = Secondary/Necrotic (ID 2), B = Margin/Edema (ID 3), A = Context
-  const softPosteriors = new Uint8Array(gx * gy * gz * 4);
-  for (let i = 0; i < gridLabels.length; i++) {
-    const id = gridLabels[i];
-    if (id === 1) softPosteriors[i * 4] = 255;
-    else if (id === 2) softPosteriors[i * 4 + 1] = 255;
-    else if (id === 3) softPosteriors[i * 4 + 2] = 255;
-    else if (id === 4) softPosteriors[i * 4 + 3] = 255;
+  const scalars = new Uint8Array(ox * oy * oz);
+  const softPosteriors = new Uint8Array(gTotal * 4);
+
+  if (maxX >= minX && activeIdSet.size > 0) {
+    const bx0 = Math.max(0, minX - 2);
+    const bx1 = Math.min(gx - 1, maxX + 2);
+    const by0 = Math.max(0, minY - 2);
+    const by1 = Math.min(gy - 1, maxY + 2);
+    const bz0 = Math.max(0, minZ - 2);
+    const bz1 = Math.min(gz - 1, maxZ + 2);
+
+    const activeIds = Array.from(activeIdSet).sort((a, b) => a - b);
+    const smoothFields = new Map<number, Float32Array>();
+    const tmp = new Float32Array(gTotal);
+
+    const blurBox = (buf: Float32Array): void => {
+      // X pass
+      for (let z = bz0; z <= bz1; z++) {
+        const zOff = z * gStrideZ;
+        for (let y = by0; y <= by1; y++) {
+          const row = zOff + y * gx;
+          for (let x = bx0; x <= bx1; x++) {
+            const i = row + x;
+            const l = x > 0 ? buf[i - 1] : buf[i];
+            const r = x + 1 < gx ? buf[i + 1] : buf[i];
+            tmp[i] = 0.25 * l + 0.5 * buf[i] + 0.25 * r;
+          }
+        }
+      }
+      // Y pass
+      for (let z = bz0; z <= bz1; z++) {
+        const zOff = z * gStrideZ;
+        for (let y = by0; y <= by1; y++) {
+          const row = zOff + y * gx;
+          for (let x = bx0; x <= bx1; x++) {
+            const i = row + x;
+            const u = y > 0 ? tmp[i - gx] : tmp[i];
+            const d = y + 1 < gy ? tmp[i + gx] : tmp[i];
+            buf[i] = 0.25 * u + 0.5 * tmp[i] + 0.25 * d;
+          }
+        }
+      }
+      // Z pass
+      for (let z = bz0; z <= bz1; z++) {
+        const zOff = z * gStrideZ;
+        for (let y = by0; y <= by1; y++) {
+          const row = zOff + y * gx;
+          for (let x = bx0; x <= bx1; x++) {
+            const i = row + x;
+            const b = z > 0 ? buf[i - gStrideZ] : buf[i];
+            const f = z + 1 < gz ? buf[i + gStrideZ] : buf[i];
+            tmp[i] = 0.25 * b + 0.5 * buf[i] + 0.25 * f;
+          }
+        }
+      }
+      for (let z = bz0; z <= bz1; z++) {
+        const zOff = z * gStrideZ;
+        for (let y = by0; y <= by1; y++) {
+          const row = zOff + y * gx;
+          for (let x = bx0; x <= bx1; x++) {
+            const i = row + x;
+            buf[i] = tmp[i];
+          }
+        }
+      }
+    };
+
+    for (const id of activeIds) {
+      const field = new Float32Array(gTotal);
+      let voxCount = 0;
+      for (let z = minZ; z <= maxZ; z++) {
+        const zOff = z * gStrideZ;
+        for (let y = minY; y <= maxY; y++) {
+          const row = zOff + y * gx;
+          for (let x = minX; x <= maxX; x++) {
+            if (gridLabels[row + x] === id) {
+              field[row + x] = 1.0;
+              voxCount++;
+            }
+          }
+        }
+      }
+      // Smooth non-trivial segments (skip smoothing tiny <18-voxel nodules so they never vanish)
+      if (voxCount >= 18) {
+        blurBox(field);
+      }
+      smoothFields.set(id, field);
+
+      if (id >= 1 && id <= 4) {
+        const ch = id - 1;
+        for (let z = bz0; z <= bz1; z++) {
+          const zOff = z * gStrideZ;
+          for (let y = by0; y <= by1; y++) {
+            const row = zOff + y * gx;
+            for (let x = bx0; x <= bx1; x++) {
+              const i = row + x;
+              softPosteriors[i * 4 + ch] = clampInt(Math.round(field[i] * 255), 0, 255);
+            }
+          }
+        }
+      }
+    }
+
+    // Continuous trilinear upsampling strictly inside the projected output bounding box
+    const ox0 = clampInt(Math.floor((bx0 / gx) * ox) - 1, 0, ox - 1);
+    const ox1 = clampInt(Math.ceil(((bx1 + 1) / gx) * ox) + 1, 0, ox - 1);
+    const oy0 = clampInt(Math.floor((by0 / gy) * oy) - 1, 0, oy - 1);
+    const oy1 = clampInt(Math.ceil(((by1 + 1) / gy) * oy) + 1, 0, oy - 1);
+    const oz0 = clampInt(Math.floor((bz0 / gz) * oz) - 1, 0, oz - 1);
+    const oz1 = clampInt(Math.ceil(((bz1 + 1) / gz) * oz) + 1, 0, oz - 1);
+    const oStrideZ = ox * oy;
+
+    for (let z = oz0; z <= oz1; z++) {
+      const fz = ((z + 0.5) / oz) * gz - 0.5;
+      const z0 = clampInt(Math.floor(fz), 0, gz - 1);
+      const z1 = clampInt(z0 + 1, 0, gz - 1);
+      const tz = clamp(fz - z0, 0, 1);
+      const z0Off = z0 * gStrideZ;
+      const z1Off = z1 * gStrideZ;
+      const outZ = z * oStrideZ;
+
+      for (let y = oy0; y <= oy1; y++) {
+        const fy = ((y + 0.5) / oy) * gy - 0.5;
+        const y0 = clampInt(Math.floor(fy), 0, gy - 1);
+        const y1 = clampInt(y0 + 1, 0, gy - 1);
+        const ty = clamp(fy - y0, 0, 1);
+        const y0Off = y0 * gx;
+        const y1Off = y1 * gx;
+        const outRow = outZ + y * ox;
+
+        for (let x = ox0; x <= ox1; x++) {
+          const fx = ((x + 0.5) / ox) * gx - 0.5;
+          const x0 = clampInt(Math.floor(fx), 0, gx - 1);
+          const x1 = clampInt(x0 + 1, 0, gx - 1);
+          const tx = clamp(fx - x0, 0, 1);
+
+          const i000 = z0Off + y0Off + x0;
+          const i100 = z0Off + y0Off + x1;
+          const i010 = z0Off + y1Off + x0;
+          const i110 = z0Off + y1Off + x1;
+          const i001 = z1Off + y0Off + x0;
+          const i101 = z1Off + y0Off + x1;
+          const i011 = z1Off + y1Off + x0;
+          const i111 = z1Off + y1Off + x1;
+
+          let bestId = 0;
+          let bestVal = 0.45;
+          let totalProb = 0;
+          let topRawId = 0;
+          let topRawVal = 0;
+
+          for (const id of activeIds) {
+            const f = smoothFields.get(id)!;
+            const c00 = f[i000] + (f[i100] - f[i000]) * tx;
+            const c10 = f[i010] + (f[i110] - f[i010]) * tx;
+            const c01 = f[i001] + (f[i101] - f[i001]) * tx;
+            const c11 = f[i011] + (f[i111] - f[i011]) * tx;
+            const c0 = c00 + (c10 - c00) * ty;
+            const c1 = c01 + (c11 - c01) * ty;
+            const val = c0 + (c1 - c0) * tz;
+            totalProb += val;
+            if (val > topRawVal) {
+              topRawVal = val;
+              topRawId = id;
+            }
+            if (val > bestVal) {
+              bestVal = val;
+              bestId = id;
+            }
+          }
+          // Preserve seamless boundary between touching compartments (e.g. rim + necrotic core)
+          if (bestId === 0 && totalProb >= 0.46 && topRawId > 0) {
+            bestId = topRawId;
+          }
+          if (bestId > 0) {
+            scalars[outRow + x] = bestId;
+          }
+        }
+      }
+    }
   }
 
   // Reuse refVol physical bounds & orientation with scaled spacing.

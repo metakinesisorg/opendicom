@@ -225,6 +225,11 @@ export class MprRenderer {
           visibility: GPUShaderStage.FRAGMENT,
           sampler: { type: 'filtering' },
         },
+        {
+          binding: 8,
+          visibility: GPUShaderStage.FRAGMENT,
+          texture: { sampleType: 'float', viewDimension: '3d' },
+        },
       ],
     });
 
@@ -276,6 +281,7 @@ export class MprRenderer {
     const pageTableView = this.atlas.pageTableTexture.createView({ dimension: '3d' });
     const petView = this.atlas.petTexture.createView({ dimension: '3d' });
     const segView = this.atlas.segTexture.createView({ dimension: '3d' });
+    const segSmoothView = this.atlas.segSmoothTexture.createView({ dimension: '3d' });
     const petLutView = this.atlas.petLutTexture.createView({ dimension: '2d' });
 
     const groups = {} as Record<MprPlane, GPUBindGroup>;
@@ -292,6 +298,7 @@ export class MprRenderer {
           { binding: 5, resource: petLutView },
           { binding: 6, resource: { buffer: this.atlas.segPaletteBuffer } },
           { binding: 7, resource: this.atlas.linearSampler },
+          { binding: 8, resource: segSmoothView },
         ],
       });
     }

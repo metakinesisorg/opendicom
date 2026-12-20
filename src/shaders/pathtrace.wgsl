@@ -76,6 +76,7 @@ struct PathTraceUniforms {
 @group(0) @binding(14) var hessianTexB: texture_3d<f32>;
 @group(0) @binding(15) var shadowCacheTex: texture_3d<f32>;
 @group(0) @binding(16) var<storage, read> tfPrefixSum: array<vec4<f32>>;
+@group(0) @binding(17) var segSmoothTex: texture_3d<f32>;
 
 // Group 1: Per-Frame Uniforms, Progressive/Temporal Targets & Blue Noise
 @group(1) @binding(0) var<uniform> u: PathTraceUniforms;
@@ -331,6 +332,17 @@ fn getSegMaskMode() -> u32 {
   return u32(round(clamp(u.segDims.w, 0.0, 2.0)));
 }
 
+fn sampleSegSmooth(ctUvw: vec3<f32>) -> vec2<f32> {
+  if (u.modeFlags.z == 0u) {
+    return vec2<f32>(0.0);
+  }
+  let segUvw = (u.ctUvwToSegUvw * vec4<f32>(ctUvw, 1.0)).xyz;
+  if (any(segUvw < vec3<f32>(0.0)) || any(segUvw > vec3<f32>(1.0))) {
+    return vec2<f32>(0.0);
+  }
+  return textureSampleLevel(segSmoothTex, linearSampler, segUvw, 0.0).rg;
+}
+
 fn sampleSegRaw(ctUvw: vec3<f32>) -> SegSample {
   if (u.modeFlags.z == 0u) {
     return SegSample(0u, vec3<f32>(0.0), 0.0);
@@ -349,75 +361,113 @@ fn sampleSegRaw(ctUvw: vec3<f32>) -> SegSample {
   return SegSample(segId, col.rgb, col.a);
 }
 
+// Resolves segment color & ID at curved sub-voxel organic boundaries without dark edge fringes
+fn sampleSegNearestVisible(ctUvw: vec3<f32>) -> SegSample {
+  let center = sampleSegRaw(ctUvw);
+  if (center.id > 0u && center.alpha > 0.005) {
+    return center;
+  }
+  let segUvw = (u.ctUvwToSegUvw * vec4<f32>(ctUvw, 1.0)).xyz;
+  if (any(segUvw < vec3<f32>(0.0)) || any(segUvw > vec3<f32>(1.0))) {
+    return SegSample(0u, vec3<f32>(0.0), 0.0);
+  }
+  let dims = max(vec3<f32>(1.0), u.segDims.xyz);
+  let smoothDims = max(vec3<f32>(textureDimensions(segSmoothTex)), vec3<f32>(1.0));
+  let dimsMax = vec3<i32>(dims) - vec3<i32>(1);
+  let vox = clamp(vec3<i32>(floor(segUvw * dims)), vec3<i32>(0), dimsMax);
+  let step = max(vec3<i32>(1), vec3<i32>(ceil(dims / smoothDims)));
+
+  var best = SegSample(0u, vec3<f32>(0.0), 0.0);
+  let offsets = array<vec3<i32>, 6>(
+    vec3<i32>(step.x, 0, 0),
+    vec3<i32>(-step.x, 0, 0),
+    vec3<i32>(0, step.y, 0),
+    vec3<i32>(0, -step.y, 0),
+    vec3<i32>(0, 0, step.z),
+    vec3<i32>(0, 0, -step.z),
+  );
+  for (var k: i32 = 0; k < 6; k = k + 1) {
+    let nc = clamp(vox + offsets[k], vec3<i32>(0), dimsMax);
+    let nid = textureLoad(segTex, nc, 0).r;
+    if (nid > 0u) {
+      let col = segPalette[min(nid, 63u)];
+      if (col.a > best.alpha) {
+        best = SegSample(nid, col.rgb, col.a);
+      }
+    }
+  }
+  if (best.id > 0u) {
+    return best;
+  }
+  // Diagonal corner fallback on curved corners
+  let diag = array<vec3<i32>, 4>(
+    vec3<i32>(step.x, step.y, step.z),
+    vec3<i32>(-step.x, -step.y, -step.z),
+    vec3<i32>(step.x, -step.y, 0),
+    vec3<i32>(-step.x, step.y, 0),
+  );
+  for (var k: i32 = 0; k < 4; k = k + 1) {
+    let nc = clamp(vox + diag[k], vec3<i32>(0), dimsMax);
+    let nid = textureLoad(segTex, nc, 0).r;
+    if (nid > 0u) {
+      let col = segPalette[min(nid, 63u)];
+      if (col.a > best.alpha) {
+        best = SegSample(nid, col.rgb, col.a);
+      }
+    }
+  }
+  return best;
+}
+
 fn sampleSegColor(ctUvw: vec3<f32>) -> vec4<f32> {
   if (u.modeFlags.z == 0u || u.petParams.w <= 1e-4) {
     return vec4<f32>(0.0);
   }
-  let seg = sampleSegRaw(ctUvw);
+  let sm = sampleSegSmooth(ctUvw);
+  let surfMask = smoothstep(0.36, 0.56, sm.x);
+  if (surfMask <= 0.01 || sm.y <= 0.004) {
+    return vec4<f32>(0.0);
+  }
+  let seg = sampleSegNearestVisible(ctUvw);
   if (seg.id == 0u || seg.alpha <= 1e-4) {
     return vec4<f32>(0.0);
   }
-  return vec4<f32>(seg.color, seg.alpha * u.petParams.w);
+  let localOpacity = clamp(sm.y / max(0.08, sm.x), 0.0, 1.0);
+  return vec4<f32>(seg.color, localOpacity * surfMask * u.petParams.w);
 }
 
-fn evalSegOccVox(vox: vec3<i32>, dimsMax: vec3<i32>, targetId: u32) -> f32 {
-  if (any(vox < vec3<i32>(0)) || any(vox > dimsMax)) {
-    return 0.0;
-  }
-  let segId = textureLoad(segTex, vox, 0).r;
-  if (segId == 0u) {
-    return 0.0;
-  }
-  let palA = segPalette[min(segId, 63u)].a;
-  if (palA <= 0.01) {
-    return 0.0;
-  }
-  if (targetId > 0u && segId != targetId) {
-    return palA * 0.55;
-  }
-  return palA;
-}
-
-// Smooth occupancy gradient of segTex (trilinear cell derivative + 6-tap central difference)
-// Produces clean, glossy 3D GGX normals even on dark-CSF organs (e.g., Lateral Ventricles in T1 MRI)
-fn sampleSegSmoothNormal(ctUvw: vec3<f32>, targetId: u32) -> vec3<f32> {
+// Silky C1 hardware-trilinear surface normal from 3D Gaussian-smoothed segSmoothTex
+// Eliminates cubic voxel facets and Z-slice pancake rings on tumors and organs
+fn sampleSegSmoothNormal(ctUvw: vec3<f32>, _targetId: u32) -> vec3<f32> {
   let segUvw = (u.ctUvwToSegUvw * vec4<f32>(ctUvw, 1.0)).xyz;
   if (any(segUvw < vec3<f32>(0.0)) || any(segUvw > vec3<f32>(1.0))) {
     return vec3<f32>(0.0);
   }
-  let dims = max(vec3<f32>(1.0), u.segDims.xyz);
-  let dimsMax = vec3<i32>(dims) - vec3<i32>(1);
+  let smoothDims = max(vec3<f32>(textureDimensions(segSmoothTex)), vec3<f32>(1.0));
+  let stepUvw = vec3<f32>(1.25) / smoothDims;
+  let dx = vec3<f32>(stepUvw.x, 0.0, 0.0);
+  let dy = vec3<f32>(0.0, stepUvw.y, 0.0);
+  let dz = vec3<f32>(0.0, 0.0, stepUvw.z);
 
-  // Analytical trilinear occupancy gradient across the 2x2x2 neighborhood
-  let p = segUvw * dims - vec3<f32>(0.5);
-  let i0 = vec3<i32>(floor(p));
-  let f = clamp(p - vec3<f32>(i0), vec3<f32>(0.0), vec3<f32>(1.0));
+  let px = textureSampleLevel(segSmoothTex, linearSampler, clamp(segUvw + dx, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).rg;
+  let nx = textureSampleLevel(segSmoothTex, linearSampler, clamp(segUvw - dx, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).rg;
+  let py = textureSampleLevel(segSmoothTex, linearSampler, clamp(segUvw + dy, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).rg;
+  let ny = textureSampleLevel(segSmoothTex, linearSampler, clamp(segUvw - dy, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).rg;
+  let pz = textureSampleLevel(segSmoothTex, linearSampler, clamp(segUvw + dz, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).rg;
+  let nz = textureSampleLevel(segSmoothTex, linearSampler, clamp(segUvw - dz, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).rg;
 
-  let c000 = evalSegOccVox(i0 + vec3<i32>(0, 0, 0), dimsMax, targetId);
-  let c100 = evalSegOccVox(i0 + vec3<i32>(1, 0, 0), dimsMax, targetId);
-  let c010 = evalSegOccVox(i0 + vec3<i32>(0, 1, 0), dimsMax, targetId);
-  let c110 = evalSegOccVox(i0 + vec3<i32>(1, 1, 0), dimsMax, targetId);
-  let c001 = evalSegOccVox(i0 + vec3<i32>(0, 0, 1), dimsMax, targetId);
-  let c101 = evalSegOccVox(i0 + vec3<i32>(1, 0, 1), dimsMax, targetId);
-  let c011 = evalSegOccVox(i0 + vec3<i32>(0, 1, 1), dimsMax, targetId);
-  let c111 = evalSegOccVox(i0 + vec3<i32>(1, 1, 1), dimsMax, targetId);
+  let fPx = px.y + px.x * 0.35;
+  let fNx = nx.y + nx.x * 0.35;
+  let fPy = py.y + py.x * 0.35;
+  let fNy = ny.y + ny.x * 0.35;
+  let fPz = pz.y + pz.x * 0.35;
+  let fNz = nz.y + nz.x * 0.35;
 
-  let triDx = mix(mix(c100 - c000, c110 - c010, f.y), mix(c101 - c001, c111 - c011, f.y), f.z);
-  let triDy = mix(mix(c010 - c000, c110 - c100, f.x), mix(c011 - c001, c111 - c101, f.x), f.z);
-  let triDz = mix(mix(c001 - c000, c101 - c100, f.x), mix(c011 - c010, c111 - c110, f.x), f.y);
-
-  // Wide 6-tap central difference at +/- 2 voxels for smooth curvature continuity
-  let centerVox = clamp(vec3<i32>(floor(segUvw * dims)), vec3<i32>(0), dimsMax);
-  let wideDx = (evalSegOccVox(centerVox + vec3<i32>(2, 0, 0), dimsMax, targetId) -
-                evalSegOccVox(centerVox - vec3<i32>(2, 0, 0), dimsMax, targetId)) * 0.25;
-  let wideDy = (evalSegOccVox(centerVox + vec3<i32>(0, 2, 0), dimsMax, targetId) -
-                evalSegOccVox(centerVox - vec3<i32>(0, 2, 0), dimsMax, targetId)) * 0.25;
-  let wideDz = (evalSegOccVox(centerVox + vec3<i32>(0, 0, 2), dimsMax, targetId) -
-                evalSegOccVox(centerVox - vec3<i32>(0, 0, 2), dimsMax, targetId)) * 0.25;
-
-  let gx = (triDx * 0.55 + wideDx * 0.45) / max(1e-4, u.spacingMm.x);
-  let gy = (triDy * 0.55 + wideDy * 0.45) / max(1e-4, u.spacingMm.y);
-  let gz = (triDz * 0.55 + wideDz * 0.45) / max(1e-4, u.spacingMm.z);
+  let physSpan = max(vec3<f32>(1e-3), u.volumeDims.xyz * u.spacingMm.xyz);
+  let stepMm = max(vec3<f32>(1e-4), 2.0 * stepUvw * physSpan);
+  let gx = (fPx - fNx) / stepMm.x;
+  let gy = (fPy - fNy) / stepMm.y;
+  let gz = (fPz - fNz) / stepMm.z;
 
   let gradWorld = u.volAxisX.xyz * gx + u.volAxisY.xyz * gy + u.volAxisZ.xyz * gz;
   let len2 = dot(gradWorld, gradWorld);
@@ -540,16 +590,28 @@ fn evalMediumSample(ctUvw: vec3<f32>, rawScalar: f32) -> MediumSample {
     let segCol = sampleSegColor(ctUvw);
     med = MediumSample(tf.albedo, tf.opacity, tf.roughness, 0u, segCol.a, segCol.rgb, false, false);
   } else {
-    let seg = sampleSegRaw(ctUvw);
-    if (seg.id > 0u && seg.alpha > 0.005) {
-      let organAlbedo = clamp(
-        seg.color * (0.68 + 0.42 * rawNorm),
-        vec3<f32>(0.02),
-        vec3<f32>(1.0),
-      );
-      let organAlpha = clamp(seg.alpha, 0.0, 1.0);
-      let organRough = mix(0.22, 0.34, organAlpha);
-      med = MediumSample(organAlbedo, organAlpha, organRough, seg.id, organAlpha, seg.color, false, true);
+    let sm = sampleSegSmooth(ctUvw);
+    let surfMask = smoothstep(0.38, 0.56, sm.x);
+    if (surfMask > 0.01 && sm.y > 0.004) {
+      let seg = sampleSegNearestVisible(ctUvw);
+      if (seg.id > 0u) {
+        let localOpacity = clamp(sm.y / max(0.08, sm.x), 0.0, 1.0);
+        let organAlpha = clamp(localOpacity * surfMask, 0.0, 1.0);
+        let organAlbedo = clamp(
+          seg.color * (0.72 + 0.36 * rawNorm),
+          vec3<f32>(0.02),
+          vec3<f32>(1.0),
+        );
+        let organRough = mix(0.20, 0.32, organAlpha);
+        med = MediumSample(organAlbedo, organAlpha, organRough, seg.id, organAlpha, seg.color, false, true);
+      } else if (segMode == 2u) {
+        let tf = sampleTF(rawScalar);
+        let glassAlpha = tf.opacity * 0.06;
+        let glassAlbedo = mix(tf.albedo, vec3<f32>(0.72, 0.76, 0.84), 0.65);
+        med = MediumSample(glassAlbedo, glassAlpha, 0.24, 0u, 0.0, vec3<f32>(0.0), true, false);
+      } else {
+        med = MediumSample(vec3<f32>(0.0), 0.0, 0.5, 0u, 0.0, vec3<f32>(0.0), false, false);
+      }
     } else if (segMode == 2u) {
       let tf = sampleTF(rawScalar);
       let glassAlpha = tf.opacity * 0.06;
@@ -835,10 +897,10 @@ fn evalCutPlaneSurface(
   let clampedUvw = clamp(cutUvw, vec3<f32>(0.0), vec3<f32>(1.0));
   let rawScalar = sampleBrickedVolume(clampedUvw);
   let segMode = getSegMaskMode();
-  let segRaw = sampleSegRaw(clampedUvw);
+  let segSm = sampleSegSmooth(clampedUvw);
   let segCol = sampleSegColor(clampedUvw);
   let petEm = samplePetEmission(clampedUvw);
-  let hasSegOrgan = segRaw.id > 0u && segRaw.alpha > 0.005;
+  let hasSegOrgan = segSm.x > 0.44 && segSm.y > 0.005;
 
   if (segMode == 1u) {
     // Isolate mode: cut faces show only visible segmented organs (+ optional PET)
@@ -867,8 +929,12 @@ fn evalCutPlaneSurface(
   // Blend co-registered SEG anatomical mask onto the cut face
   if (segMode == 1u || segMode == 2u) {
     if (hasSegOrgan) {
-      let organFill = segRaw.color * (0.56 + 0.44 * linGray);
-      sliceCol = mix(sliceCol, organFill, clamp(0.42 + 0.48 * segRaw.alpha, 0.0, 0.90));
+      let segHit = sampleSegNearestVisible(clampedUvw);
+      if (segHit.id > 0u) {
+        let localA = clamp(segSm.y / max(0.08, segSm.x), 0.0, 1.0);
+        let organFill = segHit.color * (0.56 + 0.44 * linGray);
+        sliceCol = mix(sliceCol, organFill, clamp(0.42 + 0.48 * localA, 0.0, 0.90));
+      }
     }
   } else if (segCol.a > 0.0) {
     sliceCol = mix(sliceCol, segCol.rgb * 0.88, clamp(segCol.a * 0.58, 0.0, 0.78));

@@ -148,12 +148,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var minSegA: f32 = 1.0;
 
     for (var kz: i32 = 0; kz < 3; kz = kz + 1) {
-      let fz = f32(kz) * 0.42 + 0.08;
+      let fz = f32(kz) * 0.56 - 0.06;
       for (var ky: i32 = 0; ky < 3; ky = ky + 1) {
-        let fy = f32(ky) * 0.42 + 0.08;
+        let fy = f32(ky) * 0.56 - 0.06;
         for (var kx: i32 = 0; kx < 3; kx = kx + 1) {
-          let fx = f32(kx) * 0.42 + 0.08;
-          let uvw = mix(uvwMin, uvwMax, vec3<f32>(fx, fy, fz));
+          let fx = f32(kx) * 0.56 - 0.06;
+          let uvw = clamp(mix(uvwMin, uvwMax, vec3<f32>(fx, fy, fz)), vec3<f32>(0.0), vec3<f32>(1.0));
           let sc = clamp(vec3<i32>(floor(uvw * sDims)), vec3<i32>(0), sMaxI);
           let id = textureLoad(segTex, sc, 0).r;
           var a: f32 = 0.0;

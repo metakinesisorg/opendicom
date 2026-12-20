@@ -52,6 +52,8 @@ export interface ParsedPathologyReport {
   anatomicRegion: PathologyAnatomicRegion;
   signatures: PathologySignatures;
   expectedDiameterMm: number | null;
+  /** Optional explicit 1-based slice/image pointer parsed from radiology notes (e.g. "slice 84", "Se 3 Im 112"). */
+  sliceHint: number | null;
   stage: string | null;
   grade: string | null;
   biomarkers: string[];
@@ -334,6 +336,17 @@ export function parsePathologyReport(rawText: string): ParsedPathologyReport {
     expectedDiameterMm = 20;
   }
 
+  let sliceHint: number | null = null;
+  const sliceMatch =
+    /\b(?:slice|image|img|im|frame)\s*#?:?\s*(\d{1,4})\b/i.exec(text) ??
+    /\bse(?:ries)?\s*\d+\s*[,/; ]+\s*im(?:age|g)?\s*#?:?\s*(\d{1,4})\b/i.exec(text);
+  if (sliceMatch) {
+    const parsedSlice = Number.parseInt(sliceMatch[1], 10);
+    if (Number.isFinite(parsedSlice) && parsedSlice >= 1 && parsedSlice <= 4096) {
+      sliceHint = parsedSlice;
+    }
+  }
+
   const biomarkers: string[] = [];
   if (/\bidh1?\s*[-:]?\s*wild\s*type\b/i.test(text)) biomarkers.push('IDH-WT');
   else if (/\bidh1?\s*[-:]?\s*mut/i.test(text)) biomarkers.push('IDH-Mut');
@@ -371,6 +384,9 @@ export function parsePathologyReport(rawText: string): ParsedPathologyReport {
   if (expectedDiameterMm !== null) {
     evidenceChips.push(`~${(expectedDiameterMm / 10).toFixed(1)} cm`);
   }
+  if (sliceHint !== null) {
+    evidenceChips.push(`Slice ${sliceHint}`);
+  }
   for (const bm of biomarkers.slice(0, 2)) {
     evidenceChips.push(bm);
   }
@@ -383,6 +399,7 @@ export function parsePathologyReport(rawText: string): ParsedPathologyReport {
     anatomicRegion,
     signatures,
     expectedDiameterMm,
+    sliceHint,
     stage,
     grade,
     biomarkers,
