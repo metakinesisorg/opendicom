@@ -249,10 +249,12 @@ export class PathTraceRenderer {
   private atlas: BrickAtlasGPU;
   private params: RenderParams;
 
-  // Pipelines & Layouts
+  // Pipelines & Layouts (WGSL override-specialized path trace variants cached lazily)
   private readonly ptAtlasBgl: GPUBindGroupLayout;
   private readonly ptFrameBgl: GPUBindGroupLayout;
-  private readonly ptPipeline: GPUComputePipeline;
+  private readonly ptModule: GPUShaderModule;
+  private readonly ptPipelineLayout: GPUPipelineLayout;
+  private readonly ptPipelines = new Map<string, GPUComputePipeline>();
 
   private readonly svgfBgl: GPUBindGroupLayout;
   private readonly svgfPipeline: GPUComputePipeline;
@@ -441,16 +443,12 @@ export class PathTraceRenderer {
       ],
     });
 
-    this.ptPipeline = this.device.createComputePipeline({
-      label: 'Kinesis Volumetric PathTrace Pipeline',
-      layout: this.device.createPipelineLayout({
-        bindGroupLayouts: [this.ptAtlasBgl, this.ptFrameBgl],
-      }),
-      compute: {
-        module: ptModule,
-        entryPoint: 'main',
-      },
+    this.ptModule = ptModule;
+    this.ptPipelineLayout = this.device.createPipelineLayout({
+      bindGroupLayouts: [this.ptAtlasBgl, this.ptFrameBgl],
     });
+    // Pre-warm the exact specialized pipeline for initial params
+    this.getActivePtPipeline();
 
     // 2. SVGF Denoiser Compute Pipeline & Tonemap Render Pipeline
     const svgfModule = this.device.createShaderModule({
@@ -581,6 +579,46 @@ export class PathTraceRenderer {
       this.atlas.rebuildMacrocells(this.params.densityScale, petMax, maskOpts);
     }
     this.shadowCacheDirty = true;
+  }
+
+  private getActivePtPipeline(): GPUComputePipeline {
+    const renderModeU32 =
+      this.params.renderMode === 'dvr' ? 1 : this.params.renderMode === 'mip' ? 2 : 0;
+    const hasPet = this.params.petEnabled && this.atlas.petVolume !== null ? 1 : 0;
+    const hasSeg = this.params.segEnabled && this.atlas.segVolume !== null ? 1 : 0;
+    const hasCutaway = this.params.cutawayMode !== 'none' ? 1 : 0;
+    const gb = this.params.geometryBoost;
+    const hasSpectra =
+      (this.params.softPosteriorsEnabled && this.atlas.hasSoftPosteriors) ||
+      this.params.wand.enabled ||
+      gb.vesselness > 0.01 ||
+      gb.sheetness > 0.01 ||
+      gb.blobness > 0.01 ||
+      gb.edgeGlass > 0.01
+        ? 1
+        : 0;
+
+    const key = `${renderModeU32}:${hasPet}:${hasSeg}:${hasCutaway}:${hasSpectra}`;
+    let pipe = this.ptPipelines.get(key);
+    if (!pipe) {
+      pipe = this.device.createComputePipeline({
+        label: `Kinesis Volumetric PT [${key}]`,
+        layout: this.ptPipelineLayout,
+        compute: {
+          module: this.ptModule,
+          entryPoint: 'main',
+          constants: {
+            SPEC_RENDER_MODE: renderModeU32,
+            SPEC_HAS_PET: hasPet,
+            SPEC_HAS_SEG: hasSeg,
+            SPEC_HAS_CUTAWAY: hasCutaway,
+            SPEC_HAS_SPECTRA: hasSpectra,
+          },
+        },
+      });
+      this.ptPipelines.set(key, pipe);
+    }
+    return pipe;
   }
 
   private rebuildAtlasBindings(): void {
@@ -1305,15 +1343,41 @@ export class PathTraceRenderer {
     f32[106] = geom.direction[2][2];
     f32[107] = this.params.densityScale;
 
-    // 108..123: Clip box & lighting
-    f32[108] = this.params.clipBox.min[0];
-    f32[109] = this.params.clipBox.min[1];
-    f32[110] = this.params.clipBox.min[2];
+    // 108..123: Clip box (tightened to visible SEG bounds in Isolate mode) & lighting
+    let clipMinX = this.params.clipBox.min[0];
+    let clipMinY = this.params.clipBox.min[1];
+    let clipMinZ = this.params.clipBox.min[2];
+    let clipMaxX = this.params.clipBox.max[0];
+    let clipMaxY = this.params.clipBox.max[1];
+    let clipMaxZ = this.params.clipBox.max[2];
+
+    const petActive = Boolean(this.params.petEnabled && this.atlas.petVolume !== null);
+    const segActive = Boolean(this.params.segEnabled && this.atlas.segVolume !== null);
+    const softActive = Boolean(this.params.softPosteriorsEnabled && this.atlas.hasSoftPosteriors);
+    if (
+      segActive &&
+      this.params.segMaskMode === 'isolate' &&
+      !petActive &&
+      !softActive &&
+      this.atlas.activeSegBoundsUvw
+    ) {
+      const b = this.atlas.activeSegBoundsUvw;
+      clipMinX = Math.max(clipMinX, b.min[0]);
+      clipMinY = Math.max(clipMinY, b.min[1]);
+      clipMinZ = Math.max(clipMinZ, b.min[2]);
+      clipMaxX = Math.min(clipMaxX, b.max[0]);
+      clipMaxY = Math.min(clipMaxY, b.max[1]);
+      clipMaxZ = Math.min(clipMaxZ, b.max[2]);
+    }
+
+    f32[108] = clipMinX;
+    f32[109] = clipMinY;
+    f32[110] = clipMinZ;
     f32[111] = this.params.brdfWeight;
 
-    f32[112] = this.params.clipBox.max[0];
-    f32[113] = this.params.clipBox.max[1];
-    f32[114] = this.params.clipBox.max[2];
+    f32[112] = clipMaxX;
+    f32[113] = clipMaxY;
+    f32[114] = clipMaxZ;
     f32[115] = this.params.anisotropyG;
 
     f32[116] = lightWorld[0];
@@ -1599,10 +1663,10 @@ export class PathTraceRenderer {
 
     const encoder = this.device.createCommandEncoder({ label: 'Kinesis Volumetric Frame' });
 
-    // 1. Progressive Path Trace / DVR / MIP Compute Pass
+    // 1. Progressive Path Trace / DVR / MIP Compute Pass (override-specialized pipeline)
     if (shouldTrace) {
       const ptPass = encoder.beginComputePass({ label: 'Volumetric Trace Pass' });
-      ptPass.setPipeline(this.ptPipeline);
+      ptPass.setPipeline(this.getActivePtPipeline());
       ptPass.setBindGroup(0, this.ptAtlasBindGroup);
       ptPass.setBindGroup(
         1,

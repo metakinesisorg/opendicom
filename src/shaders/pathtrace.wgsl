@@ -11,6 +11,13 @@
 const PI: f32 = 3.14159265359;
 const INV_PI: f32 = 0.31830988618;
 
+// Compile-time WGSL pipeline specialization constants (eliminates dead branches & VGPR bloat)
+override SPEC_RENDER_MODE: u32 = 0u;  // 0 = PathTrace, 1 = DVR, 2 = MIP
+override SPEC_HAS_PET: bool = false;
+override SPEC_HAS_SEG: bool = false;
+override SPEC_HAS_CUTAWAY: bool = false;
+override SPEC_HAS_SPECTRA: bool = false; // SoftPosteriors || TissueWand || GeomBoost
+
 struct PathTraceUniforms {
   worldToUvw: mat4x4<f32>,
   uvwToWorld: mat4x4<f32>,
@@ -136,6 +143,35 @@ fn getMacrocell(cell: vec3<i32>) -> vec2<f32> {
   let gy = u.subGridDims.y;
   let idx = u32(cell.x) + u32(cell.y) * gx + u32(cell.z) * gx * gy;
   return macrocell[idx];
+}
+
+// Conservative 3D L-infinity Chebyshev empty-space leap across up to 16 empty 8^3 sub-macrocells.
+fn computeChebyshevSkipT(
+  cell: vec3<i32>,
+  skipCells: i32,
+  tCur: f32,
+  tBound: f32,
+  roUvw: vec3<f32>,
+  rdUvw: vec3<f32>,
+  gridScale: vec3<f32>,
+  gDir: vec3<f32>,
+) -> f32 {
+  let k = skipCells;
+  let pCur = (roUvw + rdUvw * tCur) * gridScale;
+  var tLeap = tBound;
+  if (abs(gDir.x) > 1e-9) {
+    let bx = f32(select(cell.x - (k - 1), cell.x + k, (gDir.x >= 0.0)));
+    tLeap = min(tLeap, tCur + (bx - pCur.x) / gDir.x);
+  }
+  if (abs(gDir.y) > 1e-9) {
+    let by = f32(select(cell.y - (k - 1), cell.y + k, (gDir.y >= 0.0)));
+    tLeap = min(tLeap, tCur + (by - pCur.y) / gDir.y);
+  }
+  if (abs(gDir.z) > 1e-9) {
+    let bz = f32(select(cell.z - (k - 1), cell.z + k, (gDir.z >= 0.0)));
+    tLeap = min(tLeap, tCur + (bz - pCur.z) / gDir.z);
+  }
+  return tLeap;
 }
 
 // Central-difference gradient in patient world mm space (fallback at 1-voxel brick boundary seams)
@@ -286,7 +322,7 @@ fn samplePreintegratedTF(sFront: f32, sBack: f32) -> TFSample {
 }
 
 fn samplePetEmission(ctUvw: vec3<f32>) -> vec4<f32> {
-  if (u.modeFlags.y == 0u || u.petParams.x <= 1e-4) {
+  if (!SPEC_HAS_PET || u.modeFlags.y == 0u || u.petParams.x <= 1e-4) {
     return vec4<f32>(0.0);
   }
   let petUvw = (u.ctUvwToPetUvw * vec4<f32>(ctUvw, 1.0)).xyz;
@@ -326,14 +362,14 @@ struct MediumSample {
 };
 
 fn getSegMaskMode() -> u32 {
-  if (u.modeFlags.z == 0u) {
+  if (!SPEC_HAS_SEG || u.modeFlags.z == 0u) {
     return 0u;
   }
   return u32(round(clamp(u.segDims.w, 0.0, 2.0)));
 }
 
 fn sampleSegSmooth(ctUvw: vec3<f32>) -> vec2<f32> {
-  if (u.modeFlags.z == 0u) {
+  if (!SPEC_HAS_SEG || u.modeFlags.z == 0u) {
     return vec2<f32>(0.0);
   }
   let segUvw = (u.ctUvwToSegUvw * vec4<f32>(ctUvw, 1.0)).xyz;
@@ -344,7 +380,7 @@ fn sampleSegSmooth(ctUvw: vec3<f32>) -> vec2<f32> {
 }
 
 fn sampleSegRaw(ctUvw: vec3<f32>) -> SegSample {
-  if (u.modeFlags.z == 0u) {
+  if (!SPEC_HAS_SEG || u.modeFlags.z == 0u) {
     return SegSample(0u, vec3<f32>(0.0), 0.0);
   }
   let segUvw = (u.ctUvwToSegUvw * vec4<f32>(ctUvw, 1.0)).xyz;
@@ -420,7 +456,7 @@ fn sampleSegNearestVisible(ctUvw: vec3<f32>) -> SegSample {
 }
 
 fn sampleSegColor(ctUvw: vec3<f32>) -> vec4<f32> {
-  if (u.modeFlags.z == 0u || u.petParams.w <= 1e-4) {
+  if (!SPEC_HAS_SEG || u.modeFlags.z == 0u || u.petParams.w <= 1e-4) {
     return vec4<f32>(0.0);
   }
   let sm = sampleSegSmooth(ctUvw);
@@ -478,6 +514,9 @@ fn sampleSegSmoothNormal(ctUvw: vec3<f32>, _targetId: u32) -> vec3<f32> {
 }
 
 fn blendOrganNormal(hitUvw: vec3<f32>, rawNormal: vec3<f32>, gradMag: f32, segId: u32) -> vec3<f32> {
+  if (!SPEC_HAS_SEG) {
+    return rawNormal;
+  }
   let segN = sampleSegSmoothNormal(hitUvw, segId);
   if (dot(segN, segN) <= 0.25) {
     return rawNormal;
@@ -494,6 +533,9 @@ fn blendOrganNormal(hitUvw: vec3<f32>, rawNormal: vec3<f32>, gradMag: f32, segId
 // Smooth hardware-trilinear normal from softPostTex.b (dark-CSF ventricles in T1 MRI)
 // Only blends where raw CT/MRI gradient is weak so cortical sulci retain 100% real anatomy gradients
 fn blendSoftPostCsfNormal(hitUvw: vec3<f32>, rawNormal: vec3<f32>, gradMag: f32) -> vec3<f32> {
+  if (!SPEC_HAS_SPECTRA) {
+    return rawNormal;
+  }
   let pCenter = textureSampleLevel(softPostTex, linearSampler, hitUvw, 0.0);
   let csfW = pCenter.b * u.softWeights.b;
   if (csfW <= 0.18) {
@@ -540,7 +582,7 @@ fn evalMediumSample(ctUvw: vec3<f32>, rawScalar: f32) -> MediumSample {
   var med: MediumSample;
 
   // Layer 1: Continuous Hardware-Trilinear Soft Probabilistic Tissue Gating
-  if (u.spectraFlags.x == 1u) {
+  if (SPEC_HAS_SPECTRA && u.spectraFlags.x == 1u) {
     let tf = sampleTF(rawScalar);
     let p = textureSampleLevel(softPostTex, linearSampler, ctUvw, 0.0);
     let pSum = clamp(p.r + p.g + p.b + p.a, 0.0, 1.0);
@@ -585,7 +627,7 @@ fn evalMediumSample(ctUvw: vec3<f32>, rawScalar: f32) -> MediumSample {
     }
 
     med = MediumSample(gatedAlbedo, gatedOpacity, gatedRough, 0u, 0.0, vec3<f32>(0.0), glassFlag, false);
-  } else if (segMode == 0u) {
+  } else if (!SPEC_HAS_SEG || segMode == 0u) {
     let tf = sampleTF(rawScalar);
     let segCol = sampleSegColor(ctUvw);
     med = MediumSample(tf.albedo, tf.opacity, tf.roughness, 0u, segCol.a, segCol.rgb, false, false);
@@ -624,7 +666,7 @@ fn evalMediumSample(ctUvw: vec3<f32>, rawScalar: f32) -> MediumSample {
   }
 
   // Layer 2: Zero-Shot 8-D Learned + Geometric Tissue Wand (RBF prototype + negative repulsion)
-  let wandOn = u.wandFlags.x > 0.5;
+  let wandOn = SPEC_HAS_SPECTRA && (u.wandFlags.x > 0.5);
   if (wandOn) {
     let fa = textureSampleLevel(featTexA, linearSampler, ctUvw, 0.0);
     let fb = textureSampleLevel(featTexB, linearSampler, ctUvw, 0.0);
@@ -671,7 +713,7 @@ fn evalMediumSample(ctUvw: vec3<f32>, rawScalar: f32) -> MediumSample {
   let gSheet = u.geomBoost.y;
   let gBlob = u.geomBoost.z;
   let gEdge = u.geomBoost.w;
-  let geomOn = (gVessel > 0.01) || (gSheet > 0.01) || (gBlob > 0.01) || (gEdge > 0.01);
+  let geomOn = SPEC_HAS_SPECTRA && ((gVessel > 0.01) || (gSheet > 0.01) || (gBlob > 0.01) || (gEdge > 0.01));
 
   if (geomOn) {
     let ha = textureSampleLevel(hessianTexA, linearSampler, ctUvw, 0.0);
@@ -750,6 +792,9 @@ struct CutSurfaceEval {
 };
 
 fn isCutAway(uvw: vec3<f32>) -> bool {
+  if (!SPEC_HAS_CUTAWAY) {
+    return false;
+  }
   let mode = u.cutawayFlags.x;
   if (mode == 0u) {
     return false;
@@ -776,6 +821,9 @@ fn isCutAway(uvw: vec3<f32>) -> bool {
 }
 
 fn getEffectiveClipBox(boxMin: vec3<f32>, boxMax: vec3<f32>) -> EffectiveClipBox {
+  if (!SPEC_HAS_CUTAWAY) {
+    return EffectiveClipBox(boxMin, boxMax);
+  }
   var bMin = boxMin;
   var bMax = boxMax;
   let mode = u.cutawayFlags.x;
@@ -891,7 +939,7 @@ fn evalCutPlaneSurface(
   rayDir: vec3<f32>,
   keyDir: vec3<f32>,
 ) -> CutSurfaceEval {
-  if (!face.enabled) {
+  if (!SPEC_HAS_CUTAWAY || !face.enabled) {
     return CutSurfaceEval(false, vec3<f32>(0.0), vec3<f32>(0.0));
   }
   let clampedUvw = clamp(cutUvw, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -1235,6 +1283,35 @@ fn traceShadowTransmittance(
       break;
     }
 
+    // 3D Chebyshev empty-space leap across up to 16 empty 8^3 sub-macrocells
+    if (sigmaMax <= 1e-5) {
+      let skipK = i32(mc.y);
+      if (skipK >= 2) {
+        let tLeap = computeChebyshevSkipT(cell, skipK, tCur, tEnd, roUvw, rdUvw, gridScale, gDir);
+        if (tLeap > tCellExit + 1e-4) {
+          tCur = tLeap + 1e-4;
+          if (tCur >= tEnd - 1e-4) {
+            break;
+          }
+          let pNew = (roUvw + rdUvw * tCur) * gridScale;
+          cell = vec3<i32>(floor(pNew));
+          if (any(cell < vec3<i32>(0)) || any(cell > gridMax)) {
+            break;
+          }
+          if (abs(gDir.x) > 1e-9) {
+            tMax.x = tCur + (f32(cell.x + select(0, 1, (gDir.x >= 0.0))) - pNew.x) / gDir.x;
+          }
+          if (abs(gDir.y) > 1e-9) {
+            tMax.y = tCur + (f32(cell.y + select(0, 1, (gDir.y >= 0.0))) - pNew.y) / gDir.y;
+          }
+          if (abs(gDir.z) > 1e-9) {
+            tMax.z = tCur + (f32(cell.z + select(0, 1, (gDir.z >= 0.0))) - pNew.z) / gDir.z;
+          }
+          continue;
+        }
+      }
+    }
+
     if (tMax.x <= tMax.y && tMax.x <= tMax.z) {
       tCur = tMax.x;
       tMax.x = tMax.x + tDelta.x;
@@ -1430,7 +1507,8 @@ fn traceVolumetricPath(
 
       for (var ddaStep: i32 = 0; ddaStep < 220; ddaStep = ddaStep + 1) {
         let tCellExit = max(tCur, min(segT1, min(tMax.x, min(tMax.y, tMax.z))));
-        let sigmaMax = getMacrocell(cell).x;
+        let mc = getMacrocell(cell);
+        let sigmaMax = mc.x;
 
         if (sigmaMax > 1e-5) {
           var tLocal = tCur;
@@ -1484,6 +1562,35 @@ fn traceVolumetricPath(
 
         if (scattered || tCellExit >= tEndCheck(segT1)) {
           break;
+        }
+
+        // 3D Chebyshev empty-space leap across up to 16 empty 8^3 sub-macrocells
+        if (sigmaMax <= 1e-5) {
+          let skipK = i32(mc.y);
+          if (skipK >= 2) {
+            let tLeap = computeChebyshevSkipT(cell, skipK, tCur, segT1, roUvw, rdUvw, gridScale, gDir);
+            if (tLeap > tCellExit + 1e-4) {
+              tCur = tLeap + 1e-4;
+              if (tCur >= tEndCheck(segT1)) {
+                break;
+              }
+              let pNew = (roUvw + rdUvw * tCur) * gridScale;
+              cell = vec3<i32>(floor(pNew));
+              if (any(cell < vec3<i32>(0)) || any(cell > gridMax)) {
+                break;
+              }
+              if (abs(gDir.x) > 1e-9) {
+                tMax.x = tCur + (f32(cell.x + select(0, 1, (gDir.x >= 0.0))) - pNew.x) / gDir.x;
+              }
+              if (abs(gDir.y) > 1e-9) {
+                tMax.y = tCur + (f32(cell.y + select(0, 1, (gDir.y >= 0.0))) - pNew.y) / gDir.y;
+              }
+              if (abs(gDir.z) > 1e-9) {
+                tMax.z = tCur + (f32(cell.z + select(0, 1, (gDir.z >= 0.0))) - pNew.z) / gDir.z;
+              }
+              continue;
+            }
+          }
         }
 
         if (tMax.x <= tMax.y && tMax.x <= tMax.z) {
@@ -1788,7 +1895,8 @@ fn traceDVR(
 
     for (var ddaStep: i32 = 0; ddaStep < 220; ddaStep = ddaStep + 1) {
       let tCellExit = max(tCur, min(segT1, min(tMax.x, min(tMax.y, tMax.z))));
-      let sigmaMax = getMacrocell(cell).x;
+      let mc = getMacrocell(cell);
+      let sigmaMax = mc.x;
 
       if (sigmaMax > 1e-5) {
         var tLocal = tCur + randFloat(rng) * stepMm;
@@ -1893,6 +2001,35 @@ fn traceDVR(
 
       if (accumAlpha > 0.985 || tCellExit >= segT1 - 1e-4) {
         break;
+      }
+
+      // 3D Chebyshev empty-space leap across up to 16 empty 8^3 sub-macrocells
+      if (sigmaMax <= 1e-5) {
+        let skipK = i32(mc.y);
+        if (skipK >= 2) {
+          let tLeap = computeChebyshevSkipT(cell, skipK, tCur, segT1, roUvw, rdUvw, gridScale, gDir);
+          if (tLeap > tCellExit + 1e-4) {
+            tCur = tLeap + 1e-4;
+            if (tCur >= segT1 - 1e-4) {
+              break;
+            }
+            let pNew = (roUvw + rdUvw * tCur) * gridScale;
+            cell = vec3<i32>(floor(pNew));
+            if (any(cell < vec3<i32>(0)) || any(cell > gridMax)) {
+              break;
+            }
+            if (abs(gDir.x) > 1e-9) {
+              tMax.x = tCur + (f32(cell.x + select(0, 1, (gDir.x >= 0.0))) - pNew.x) / gDir.x;
+            }
+            if (abs(gDir.y) > 1e-9) {
+              tMax.y = tCur + (f32(cell.y + select(0, 1, (gDir.y >= 0.0))) - pNew.y) / gDir.y;
+            }
+            if (abs(gDir.z) > 1e-9) {
+              tMax.z = tCur + (f32(cell.z + select(0, 1, (gDir.z >= 0.0))) - pNew.z) / gDir.z;
+            }
+            continue;
+          }
+        }
       }
 
       if (tMax.x <= tMax.y && tMax.x <= tMax.z) {
@@ -2068,9 +2205,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let rayOrigin = u.camPos.xyz;
 
   var res: TraceResult;
-  if (u.modeFlags.x == 0u) {
+  if (SPEC_RENDER_MODE == 0u) {
     res = traceVolumetricPath(rayOrigin, rayDir, uv, bnSeeds, &rng);
-  } else if (u.modeFlags.x == 1u) {
+  } else if (SPEC_RENDER_MODE == 1u) {
     res = traceDVR(rayOrigin, rayDir, uv, &rng);
   } else {
     res = traceMIP(rayOrigin, rayDir, uv, &rng);
