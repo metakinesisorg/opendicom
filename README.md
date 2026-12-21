@@ -79,6 +79,8 @@ By default, the viewer boots into the `UPENN-GBM` 1 mm brain MRI when sample ass
 | --- | --- | --- | --- |
 | `nsclc-lung-tumor` | TCIA NSCLC-Radiomics `LUNG1-048` (CC BY 3.0) | CT + `DICOM-SEG` | 135 CT slices + expert `GTV-1` primary lung neoplasm, lungs, spinal cord |
 | `upenn-gbm` | TCIA UPENN-GBM `UPENN-GBM-00009` (CC BY 4.0) | T1-Gd MRI | 192 isotropic 1 mm post-gadolinium glioblastoma MRI slices |
+| `yale-mets-baseline` | TCIA Yale-Brain-Mets-Longitudinal `YG_2AYR5TVNJSOE` (CC BY 4.0) | T1-Gd MRI | 208 isotropic 0.9 mm post-gadolinium brain metastasis baseline (2019-12-20) |
+| `yale-mets-followup` | TCIA Yale-Brain-Mets-Longitudinal `YG_2AYR5TVNJSOE` (CC BY 4.0) | T1-Gd MRI | 208 isotropic 0.9 mm 7-month longitudinal follow-up showing lesion response (2020-07-25) |
 | `fdg-petct-tumor` | TCIA autoPET `PETCT_b899150306` (CC BY 4.0) | CT + 18F-FDG PET + `DICOM-SEG` | 290 CT + 242 calibrated SUVbw PET slices + manual FDG tumor mask |
 | `mri-head-t1-mprage` | NCI IDC `VS-MC-RC-044` (CC BY 4.0) | T1-Gd MRI | 176 isotropic 1 mm vestibular schwannoma slices |
 | `ct-whole-head-1mm` | NCI IDC `CPTAC-CM C3L-05554` (CC BY 4.0) | 1.0 mm CE CT | 219-slice contrast cranial CT |

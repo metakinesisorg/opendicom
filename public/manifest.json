@@ -59,6 +59,24 @@
       "trackedInGit": false
     },
     {
+      "id": "yale-mets-baseline",
+      "path": "samples/yale_brain_mets_baseline.zip",
+      "bytes": 2686799,
+      "sha256": "f8f963ee5079a1d9cf12d4875f4d153e4f9bedc616407b352daef00b443dc162",
+      "license": "CC-BY-4.0",
+      "source": "TCIA Yale-Brain-Mets-Longitudinal (YG_2AYR5TVNJSOE, 2019-12-20): 208 slices 0.9mm iso T1-Gd baseline brain metastasis MRI",
+      "trackedInGit": false
+    },
+    {
+      "id": "yale-mets-followup",
+      "path": "samples/yale_brain_mets_followup.zip",
+      "bytes": 2929200,
+      "sha256": "1c823c9a3136c9b9c5ac4cfe0552b0cdc5648c652a4182fedb8be38898885dd8",
+      "license": "CC-BY-4.0",
+      "source": "TCIA Yale-Brain-Mets-Longitudinal (YG_2AYR5TVNJSOE, 2020-07-25): 208 slices 0.9mm iso T1-Gd 7-month longitudinal follow-up MRI",
+      "trackedInGit": false
+    },
+    {
       "id": "fdg-petct-tumor",
       "path": "samples/fdg_petct_tumor.zip",
       "bytes": 93359086,

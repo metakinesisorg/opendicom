@@ -1,6 +1,6 @@
 # Third-Party Notices and Data Attributions
 
-Kinesis DICOM is released under the MIT License (`LICENSE`). It bundles or fetches the following open-source libraries, AI model weights, and open-access clinical DICOM collections under their respective licenses.
+Kinesis DICOM is released under the GNU Affero General Public License v3.0 (`LICENSE`). It bundles or fetches the following open-source libraries, AI model weights, and open-access clinical DICOM collections under their respective licenses.
 
 ## Client-Side AI Models
 
@@ -31,16 +31,21 @@ Kinesis DICOM is released under the MIT License (`LICENSE`). It bundles or fetch
    - Source: The Cancer Imaging Archive (TCIA)
    - Citation: Bakas, S., Sako, C., Akbari, H., Bilello, M., Sotiras, A., Shukla, G., Rudie, J. D., Flores Santamaria, N., Fathi Kazerooni, A., Pati, S., Rathore, S., Mamourian, E., Ha, S. M., Parker, W., Doshi, J., Baid, U., Bergman, M., Binder, Z. A., Verma, R., Lustig, R. A., Desai, A. S., Bagley, S. J., Mourelatos, Z., Morrissette, J., Watt, C. D., Brem, S., Wolf, R. L., Melhem, E. R., Nasrallah, M. P., Mohan, S., O'Rourke, D. M., & Davatzikos, C. (2021). *Multi-parametric magnetic resonance imaging (mpMRI) scans for de novo Glioblastoma (GBM) patients from the University of Pennsylvania Health System (UPENN-GBM)*. TCIA. https://doi.org/10.7937/TCIA.709X-DN49
 
-3. **FDG-PET-CT-Lesions / autoPET (`PETCT_b899150306`)**
+3. **Yale-Brain-Mets-Longitudinal (`YG_2AYR5TVNJSOE` 2019-12-20 & 2020-07-25)**
+   - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   - Source: The Cancer Imaging Archive (TCIA)
+   - Citation: Chadha, S., Weiss, D., Janas, A., Ramakrishnan, D., Hager, T., et al. (2025). *Yale longitudinal dataset of brain metastases on MRI with associated clinical data (Yale-Brain-Mets-Longitudinal)* [Data set]. The Cancer Imaging Archive. https://doi.org/10.7937/3YAT-E768
+
+4. **FDG-PET-CT-Lesions / autoPET (`PETCT_b899150306`)**
    - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
    - Source: The Cancer Imaging Archive (TCIA)
    - Citation: Gatidis, S., & Kuestner, T. (2022). *A whole-body FDG-PET/CT dataset with manually annotated tumor lesions (FDG-PET-CT-Lesions)*. TCIA. https://doi.org/10.7937/GKR0-XV29
 
-4. **CPTAC-CM (`C3L-05554`) & Vestibular-Schwannoma-MC-RC (`VS-MC-RC-043`, `VS-MC-RC-044`)**
+5. **CPTAC-CM (`C3L-05554`) & Vestibular-Schwannoma-MC-RC (`VS-MC-RC-043`, `VS-MC-RC-044`)**
    - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
    - Source: NCI Imaging Data Commons (IDC) / TCIA.
 
-5. **TCGA-HNSC (`TCGA-CV-5973`) & Anti-PD-1_Lung (`PD-1-Lung-00033`)**
+6. **TCGA-HNSC (`TCGA-CV-5973`) & Anti-PD-1_Lung (`PD-1-Lung-00033`)**
    - License: Creative Commons Attribution 3.0 / 4.0 via NCI Imaging Data Commons (IDC) live DICOMweb.
 
 ## Core Runtime Dependencies
