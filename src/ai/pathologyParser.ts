@@ -317,11 +317,11 @@ export function parsePathologyReport(rawText: string): ParsedPathologyReport {
 
   // 4. Radiologic & pathologic signatures
   const signatures: PathologySignatures = {
-    ringEnhancing: /\b(ring[- ]?enhanc|rim[- ]?enhanc)\b/.test(lower) || tumorType === 'glioblastoma',
+    ringEnhancing: /\b(ring[- ]?enhanc\w*|rim[- ]?enhanc\w*)\b/.test(lower) || tumorType === 'glioblastoma',
     necroticCore:
-      /\b(necro|central hypointens|cavit|cystic)\b/.test(lower) || tumorType === 'glioblastoma',
+      /\b(necro\w*|central hypointens\w*|cavit\w*|cystic)\b/.test(lower) || tumorType === 'glioblastoma',
     contrastEnhancing:
-      /\b(enhanc|post[- ]?gd|gadolinium|avid|contrast)\b/.test(lower) ||
+      /\b(enhanc\w*|post[- ]?gd|gadolinium|avid|contrast)\b/.test(lower) ||
       tumorType === 'glioblastoma' ||
       tumorType === 'schwannoma' ||
       tumorType === 'meningioma' ||
@@ -332,8 +332,8 @@ export function parsePathologyReport(rawText: string): ParsedPathologyReport {
     hypermetabolicFdg:
       /\b(fdg|hypermetabolic|suv|pet[- ]?ct|metabolic)\b/.test(lower) ||
       tumorType === 'fdg-malignancy',
-    cystic: /\b(cystic|cyst)\b/.test(lower),
-    calcified: /\b(calcif)\b/.test(lower),
+    cystic: /\b(cystic|cyst\w*)\b/.test(lower),
+    calcified: /\b(calcif\w*)\b/.test(lower),
   };
 
   // 5. Stage, grade, biomarkers & expected lesion size
