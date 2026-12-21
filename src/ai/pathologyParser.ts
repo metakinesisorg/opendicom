@@ -100,6 +100,30 @@ export const SHOWCASE_PATHOLOGY_REPORTS: Record<string, ShowcasePathologyRecord>
     reportText:
       'Glioblastoma, WHO Grade IV, IDH1 wildtype. Right parieto-occipital ring-enhancing mass with necrotic core (~4.8 cm).',
   },
+  'yale-mets-baseline': {
+    caseId: 'yale-mets-baseline',
+    sourceCitation: 'TCIA Yale-Brain-Mets-Longitudinal',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'Yale-Brain-Mets-Longitudinal (CC BY 4.0)' },
+      { label: 'Subject', value: 'YG_2AYR5TVNJSOE (2019-12-20)' },
+      { label: 'Diagnosis', value: 'Brain Metastasis (Baseline)' },
+      { label: 'Sequence', value: 'T1+C Post-Gd (0.9 mm iso, skull-stripped)' },
+    ],
+    reportText:
+      'Brain metastasis, right parieto-occipital ring-enhancing cystic lesion (~3.0 cm), slice 107.',
+  },
+  'yale-mets-followup': {
+    caseId: 'yale-mets-followup',
+    sourceCitation: 'TCIA Yale-Brain-Mets-Longitudinal',
+    verifiedMetadata: [
+      { label: 'Collection', value: 'Yale-Brain-Mets-Longitudinal (CC BY 4.0)' },
+      { label: 'Subject', value: 'YG_2AYR5TVNJSOE (2020-07-25)' },
+      { label: 'Diagnosis', value: 'Brain Metastasis (7-Mo Follow-Up)' },
+      { label: 'Sequence', value: 'T1+C Post-Gd (0.9 mm iso, skull-stripped)' },
+    ],
+    reportText:
+      'Treated right parieto-occipital brain metastasis, 7-month longitudinal follow-up with cavity collapse, slice 107.',
+  },
   'fdg-petct-tumor': {
     caseId: 'fdg-petct-tumor',
     sourceCitation: 'TCIA autoPET',
@@ -234,19 +258,23 @@ export function parsePathologyReport(rawText: string): ParsedPathologyReport {
   } else if (/\b(tongue|oropharyn|laryn|head.*neck|hnsc|squamous cell)\b/.test(lower)) {
     tumorType = 'head-neck-scc';
     histologyLabel = 'Head & Neck SCC';
-  } else if (/\b(metasta|secondary lesion)\b/.test(lower)) {
+  } else if (/\b(metasta\w*|brain mets?\b|mets\b|secondary lesion)\b/.test(lower)) {
     tumorType = 'metastasis';
-    histologyLabel = 'Metastatic Lesion';
+    histologyLabel = /\b(brain|cerebral|intracranial|pariet|occipit|frontal|temporal|cerebell)\b/.test(lower)
+      ? 'Brain Metastasis'
+      : 'Metastatic Lesion';
   }
 
   // 2. Laterality (explicit side mentions, avoiding "left/right" boilerplate unless anatomical)
   let laterality: PathologyLaterality = 'unspecified';
-  const hasRight = /\b(right[- ]sided|right\s+(upper|middle|lower|apical|lung|lobe|frontal|parietal|temporal|occipital|parieto[- ]occipital|hemisphere|cerebral|cerebellar|cpa|iac|hilum|pleura|breast|kidney|neck|tongue))\b/.test(
-    lower,
-  );
-  const hasLeft = /\b(left[- ]sided|left\s+(upper|middle|lower|apical|lung|lobe|frontal|parietal|temporal|occipital|parieto[- ]occipital|hemisphere|cerebral|cerebellar|cpa|iac|hilum|pleura|breast|kidney|neck|tongue))\b/.test(
-    lower,
-  );
+  const hasRight =
+    /\b(right[- ]sided|right\s+(?:(?:anterior|posterior|superior|inferior|medial|lateral|deep|superficial|subcortical|cortical)\s+){0,2}(upper|middle|lower|apical|lung|lobe|frontal|parietal|temporal|occipital|parieto[- ]occipital|hemisphere|cerebral|cerebellar|cpa|iac|hilum|pleura|breast|kidney|neck|tongue))\b/.test(
+      lower,
+    );
+  const hasLeft =
+    /\b(left[- ]sided|left\s+(?:(?:anterior|posterior|superior|inferior|medial|lateral|deep|superficial|subcortical|cortical)\s+){0,2}(upper|middle|lower|apical|lung|lobe|frontal|parietal|temporal|occipital|parieto[- ]occipital|hemisphere|cerebral|cerebellar|cpa|iac|hilum|pleura|breast|kidney|neck|tongue))\b/.test(
+      lower,
+    );
   if (/\bbilateral\b/.test(lower) || (hasRight && hasLeft)) {
     laterality = 'bilateral';
   } else if (hasRight) {
@@ -290,12 +318,14 @@ export function parsePathologyReport(rawText: string): ParsedPathologyReport {
   // 4. Radiologic & pathologic signatures
   const signatures: PathologySignatures = {
     ringEnhancing: /\b(ring[- ]?enhanc|rim[- ]?enhanc)\b/.test(lower) || tumorType === 'glioblastoma',
-    necroticCore: /\b(necro|central hypointens|cavit)\b/.test(lower) || tumorType === 'glioblastoma',
+    necroticCore:
+      /\b(necro|central hypointens|cavit|cystic)\b/.test(lower) || tumorType === 'glioblastoma',
     contrastEnhancing:
       /\b(enhanc|post[- ]?gd|gadolinium|avid|contrast)\b/.test(lower) ||
       tumorType === 'glioblastoma' ||
       tumorType === 'schwannoma' ||
-      tumorType === 'meningioma',
+      tumorType === 'meningioma' ||
+      tumorType === 'metastasis',
     solidLungMass:
       /\b(solid|pulmonary neoplasm|lung mass|lung nodule|spiculated|gtv)\b/.test(lower) ||
       tumorType === 'lung-carcinoma',

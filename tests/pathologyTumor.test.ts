@@ -39,6 +39,14 @@ describe('Pathology Report Parser', () => {
     expect(vs.tumorType).toBe('schwannoma');
     expect(vs.anatomicRegion).toBe('cpa-posterior-fossa');
     expect(vs.signatures.contrastEnhancing).toBe(true);
+
+    const met = parsePathologyReport(getShowcasePathologyReport('yale-mets-baseline')!.reportText);
+    expect(met.tumorType).toBe('metastasis');
+    expect(met.laterality).toBe('right');
+    expect(met.anatomicRegion).toBe('parieto-occipital');
+    expect(met.signatures.ringEnhancing).toBe(true);
+    expect(met.signatures.necroticCore).toBe(true);
+    expect(met.sliceHint).toBe(107);
   });
 });
 
@@ -47,6 +55,7 @@ describe('3D Pathology-Guided Tumor Isolation on Real Clinical Scans', () => {
   const hasGbm = fs.existsSync(path.resolve(process.cwd(), 'public/samples/upenn_gbm_t1gd.zip'));
   const hasPetCt = fs.existsSync(path.resolve(process.cwd(), 'public/samples/fdg_petct_tumor.zip'));
   const hasVs = fs.existsSync(path.resolve(process.cwd(), 'public/samples/mri_head_t1_mprage.zip'));
+  const hasYaleMets = fs.existsSync(path.resolve(process.cwd(), 'public/samples/yale_brain_mets_baseline.zip'));
 
   it.skipIf(!hasNsclc)(
     'isolates primary lung tumor on NSCLC LUNG1-048 CT blindly and validates against expert GTV-1',
@@ -137,6 +146,34 @@ describe('3D Pathology-Guided Tumor Isolation on Real Clinical Scans', () => {
       expect(res.stats.lesionCount).toBe(1);
       expect(res.stats.tumorVolumeMl).toBeGreaterThan(0.3);
       expect(res.stats.tumorVolumeMl).toBeLessThan(60);
+    },
+    60_000,
+  );
+
+  it.skipIf(!hasYaleMets)(
+    'isolates right parieto-occipital ring-enhancing metastasis on skull-stripped Yale-Brain-Mets baseline',
+    async () => {
+      const study = (await loadLocalSample('yale_brain_mets_baseline.zip'))!;
+      const mr = study.volumes.find((v) => v.modality === 'MR')!;
+      const report = getShowcasePathologyReport('yale-mets-baseline')!.reportText;
+
+      const res = await isolateTumorFromPathology({
+        primaryVolume: mr,
+        petVolume: null,
+        existingAnatomySeg: null,
+        expertSeg: null,
+        reportText: report,
+      });
+
+      const dims = mr.geometry.dimensions;
+      const slice1 = Math.round(res.stats.centroidUvw[2] * (dims[2] - 1)) + 1;
+      expect(res.stats.lesionCount).toBe(1);
+      expect(res.stats.tumorVolumeMl).toBeGreaterThan(1.5);
+      expect(res.stats.tumorVolumeMl).toBeLessThan(15);
+      expect(res.stats.centroidUvw[0]).toBeLessThan(0.45);
+      expect(res.stats.centroidUvw[1]).toBeGreaterThan(0.58);
+      expect(slice1).toBeGreaterThanOrEqual(100);
+      expect(slice1).toBeLessThanOrEqual(116);
     },
     60_000,
   );

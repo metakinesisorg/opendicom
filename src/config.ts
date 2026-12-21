@@ -44,7 +44,7 @@ export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
     subtitle: 'UPENN-GBM-00009: 192 slices (1.0mm T1 stealth-post glioblastoma, CC BY 4.0)',
     badge: 'GBM MRI',
     preset: 'mr-brain-cortex',
-    cutaway: 'quad',
+    cutaway: 'none',
   },
   {
     id: 'yale-mets-baseline',
@@ -53,7 +53,7 @@ export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
     subtitle: 'YG_2AYR5TVNJSOE (2019-12-20): 208 slices, 0.9mm iso T1-Gd ring-enhancing met (CC BY 4.0)',
     badge: 'METS MRI',
     preset: 'mr-brain-cortex',
-    cutaway: 'quad',
+    cutaway: 'none',
   },
   {
     id: 'yale-mets-followup',
@@ -62,7 +62,7 @@ export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
     subtitle: 'YG_2AYR5TVNJSOE (2020-07-25): 208 slices, 0.9mm iso T1-Gd longitudinal response (CC BY 4.0)',
     badge: 'METS F/U',
     preset: 'mr-brain-cortex',
-    cutaway: 'quad',
+    cutaway: 'none',
   },
   {
     id: 'nsclc-lung-tumor',
@@ -89,7 +89,7 @@ export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
     subtitle: 'CPTAC-CM C3L-05554: 219 slices (512x512, 0.4mm in-plane, CC BY 4.0)',
     badge: 'HEAD CT',
     preset: 'ct-cinematic-thorax',
-    cutaway: 'quad',
+    cutaway: 'none',
   },
   {
     id: 'mri-head-t1-mprage',
@@ -98,7 +98,7 @@ export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
     subtitle: 'VS-MC-RC-044: 176 slices (1.0mm isotropic post-Gd tumor, CC BY 4.0)',
     badge: 'TUMOR MRI',
     preset: 'mr-whole-head',
-    cutaway: 'quad',
+    cutaway: 'none',
   },
   {
     id: 'mri-head-t1-sag',
@@ -107,7 +107,7 @@ export const LOCAL_ZIP_SHOWCASES: readonly LocalZipShowcaseDef[] = [
     subtitle: 'VS-MC-RC-043: 176 slices (256x256, 0.98mm iso post-Gd, CC BY 4.0)',
     badge: '3D MRI',
     preset: 'mr-whole-head',
-    cutaway: 'quad',
+    cutaway: 'none',
   },
   {
     id: 'mra-head-neck',

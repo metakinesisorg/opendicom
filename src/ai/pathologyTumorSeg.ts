@@ -1144,10 +1144,26 @@ function runBrainMriPathologyIsolation(
     if (!exterior[i]) headMask[i] = 1;
   }
 
-  // Build intracranial mask: reuse MeshNet-18 if available, else erode scalp+skull inward!
+  // Detect whether the MRI is already skull-stripped (e.g., HD-BET / BraTS / Yale-Brain-Mets)
+  // vs full head (scalp + skull + neck > 2200 mL). Skull-stripped brains only need a thin 2.2 mm
+  // pial/dural rim trim rather than an 11.5 mm scalp+skull peel that would erase cortical mets.
+  let headVoxCount = 0;
+  let bottomSliceCount = 0;
+  for (let i = 0; i < total; i++) {
+    if (headMask[i]) {
+      headVoxCount++;
+      if (i < strideZ) bottomSliceCount++;
+    }
+  }
+  const voxMl = (spacingMm[0] * spacingMm[1] * spacingMm[2]) / 1000;
+  const headVolMl = headVoxCount * voxMl;
+  const bottomFrac = bottomSliceCount / Math.max(1, strideZ);
+  const isSkullStripped = headVolMl > 400 && headVolMl < 2100 && bottomFrac < 0.06;
+
   const isSchwannoma =
     parsed.tumorType === 'schwannoma' || parsed.anatomicRegion === 'cpa-posterior-fossa';
-  const peelMm = isSchwannoma ? 13.5 : 11.5;
+  const isMetastasis = parsed.tumorType === 'metastasis';
+  const peelMm = isSkullStripped ? 4.4 : isSchwannoma ? 13.5 : 11.5;
   const brainMask = new Uint8Array(total);
   let hasMeshNet = false;
 
@@ -1259,6 +1275,27 @@ function runBrainMriPathologyIsolation(
             combinedMask[idx] = 1;
             asymEnergy[idx] = zLoc * zMirror;
           }
+        } else if (isSkullStripped) {
+          // Skull-stripped post-Gd brain MRI (e.g. Yale-Brain-Mets / BraTS):
+          // Strict contralateral asymmetry isolates enhancing rims + dark cystic/necrotic cores
+          // cleanly without capturing normal gray matter or sulci.
+          const isEnhancing = zLoc > 1.55 && zMirror > 1.35;
+          const isNecrotic =
+            (parsed.signatures.necroticCore || parsed.signatures.ringEnhancing || isMetastasis) &&
+            zLoc < -1.35 &&
+            zMirror < -1.35 &&
+            val > bgThresh * 0.2 &&
+            mVal > brainQ25 * 0.95;
+
+          if (isEnhancing) {
+            enhancingMask[idx] = 1;
+            combinedMask[idx] = 1;
+            asymEnergy[idx] = zLoc * zMirror * 1.6;
+          } else if (isNecrotic) {
+            necroticMask[idx] = 1;
+            combinedMask[idx] = 1;
+            asymEnergy[idx] = Math.abs(zLoc * zMirror) * 1.4;
+          }
         } else {
           // Glioblastoma / intra-axial tumor: necrotic/infiltrative hypointense core + enhancing rim
           const isEnhancing = zLoc > 1.15 && zMirror > 0.85;
@@ -1283,18 +1320,30 @@ function runBrainMriPathologyIsolation(
     }
   }
 
-  // Strip 1-voxel speckles via mild opening while preserving solid necrotic/enhancing tumor cores
-  const bridged = isSchwannoma
-    ? dilateMaskMm(erodeMaskMm(combinedMask, dims, spacingMm, 2.0), dims, spacingMm, 2.0)
-    : dilateMaskMm(erodeMaskMm(combinedMask, dims, spacingMm, 2.2), dims, spacingMm, 2.8);
+  // Strip 1-voxel speckles via mild opening while preserving solid necrotic/enhancing tumor cores.
+  // On skull-stripped brains with strict asymmetry thresholds, avoid over-dilating thin rims into adjacent gyri.
+  const bridged = isSkullStripped
+    ? combinedMask
+    : isSchwannoma
+      ? dilateMaskMm(erodeMaskMm(combinedMask, dims, spacingMm, 2.0), dims, spacingMm, 2.0)
+      : dilateMaskMm(erodeMaskMm(combinedMask, dims, spacingMm, 2.2), dims, spacingMm, 2.8);
 
-  const comps = extractConnectedComponents(bridged, mrVol, dims, spacingMm, isSchwannoma ? 5 : 14);
+  const minVox = isSchwannoma ? 5 : isMetastasis || isSkullStripped ? 12 : 14;
+  const comps = extractConnectedComponents(bridged, mrVol, dims, spacingMm, minVox);
   let bestComp: ConnectedComponent | null = null;
   let bestScore = -1;
 
+  // Optional 1-based axial slice pointer prior (e.g. "slice 107")
+  const nzOrig = Math.max(1, mrVol.geometry.dimensions[2]);
+  const sliceHintUvwZ =
+    parsed.sliceHint !== null && parsed.sliceHint >= 1 && parsed.sliceHint <= nzOrig
+      ? (parsed.sliceHint - 1) / Math.max(1, nzOrig - 1)
+      : null;
+
   for (const comp of comps) {
     // Reject implausibly huge artifacts (> 260 mL) or tiny specks; for CPA schwannoma reject elongated dura > 60 mm
-    if (comp.volumeMl < (isSchwannoma ? 0.2 : 0.8) || comp.volumeMl > 260) continue;
+    const minVolMl = isSchwannoma ? 0.2 : isMetastasis ? 0.35 : 0.8;
+    if (comp.volumeMl < minVolMl || comp.volumeMl > 260) continue;
     if (isSchwannoma && comp.maxAxisMm > 60) continue;
 
     let energySum = 0;
@@ -1315,11 +1364,23 @@ function runBrainMriPathologyIsolation(
       parsed.anatomicRegion,
     );
     const szPrior = sizePriorWeight(comp.maxAxisMm, parsed.expectedDiameterMm);
-    // For glioblastoma, strongly reward components that exhibit BOTH enhancing rim + necrotic core!
+    let sliceBoost = 1.0;
+    if (sliceHintUvwZ !== null) {
+      const compUvw = mat4TransformPoint(mrVol.geometry.worldToUvw, comp.centroidWorld);
+      const dzMm = Math.abs(compUvw[2] - sliceHintUvwZ) * (nzOrig * mrVol.geometry.spacingMm[2]);
+      sliceBoost = 0.25 + 3.25 * Math.exp(-(dzMm * dzMm) / (2 * 18 * 18));
+    }
+    // Strongly reward ring-enhancing lesions that exhibit BOTH enhancing rim + necrotic/cystic core!
     const dualSignatureBonus =
-      !isSchwannoma && parsed.signatures.necroticCore && enhCount >= 6 && necCount >= 12 ? 2.2 : 1.0;
+      !isSchwannoma &&
+      (parsed.signatures.necroticCore || parsed.signatures.ringEnhancing) &&
+      enhCount >= 4 &&
+      necCount >= 8
+        ? 2.2
+        : 1.0;
 
-    const score = energySum * prior * szPrior * (0.4 + 0.6 * comp.compactness) * dualSignatureBonus;
+    const score =
+      energySum * prior * szPrior * sliceBoost * (0.4 + 0.6 * comp.compactness) * dualSignatureBonus;
     if (score > bestScore) {
       bestScore = score;
       bestComp = comp;
